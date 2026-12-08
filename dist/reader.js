@@ -1,0 +1,836 @@
+const $ = (id) => document.getElementById(id);
+const icons = {
+  book: '<path d="M4 19V5a2 2 0 0 1 2-2h13v17H6a2 2 0 0 1 0-4h13M9 7h6m-6 4h4"/>',
+  file: '<path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10Zm0 0v7h7M8 14h8m-8 3h5"/>',
+  upload: '<path d="M12 16V4m-4 4 4-4 4 4M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>',
+  shield: '<path d="M12 22s7-3.5 7-10V5l-7-3-7 3v7c0 6.5 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/>',
+  lock: '<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v2"/>',
+  layers: '<rect x="4" y="3" width="13" height="16" rx="2"/><path d="M8 22h11a2 2 0 0 0 2-2V8M8 8h5m-5 4h5"/>',
+  cursor: '<path d="m5 3 14 9-7 1.5L9 20 5 3Z"/>',
+  pen: '<path d="m15 5 4 4m-9 9-6 2 2-6L17 3a1.5 1.5 0 0 1 2 0l2 2a1.5 1.5 0 0 1 0 2L10 18Z"/>',
+  marker: '<path d="m16 3 5 5-9 9-5 1-1-1 1-5 9-9ZM5 16l3 3-2 2H3l2-5m7-9 5 5M9 21h12"/>',
+  eraser: '<path d="m13 4 7 7a2 2 0 0 1 0 3l-5 5H9l-5-5a2 2 0 0 1 0-3l6-7a2 2 0 0 1 3 0ZM8 9l8 8m-1 2h6"/>',
+  pin: '<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',
+  message: '<path d="M20 5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v16l5-4h9a2 2 0 0 0 2-2Z"/><path d="M8 8h8m-8 4h5"/>',
+  undo: '<path d="M8 7 4 11l4 4m-4-4h10a5 5 0 1 1 0 10"/>',
+  redo: '<path d="m16 7 4 4-4 4m4-4H10a5 5 0 1 0 0 10"/>',
+  left: '<path d="m14 6-6 6 6 6"/>',
+  right: '<path d="m10 6 6 6-6 6"/>',
+  minus: '<path d="M5 12h14"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+};
+
+function icon(name) {
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
+}
+document.querySelectorAll('[data-icon]').forEach((element) => { element.innerHTML = icon(element.dataset.icon); });
+
+const paper = { width: 794, height: 1123 };
+const demo = { id: 'demo-v1', kind: 'demo', title: '阅读随笔', label: '示例', count: 2 };
+const chapters = [
+  {
+    heading: '阅读是一场<br>缓慢的对话',
+    subtitle: '在文字之外，给自己的想法留一点位置。',
+    section: '把思考留在纸边',
+    body: '阅读不总是为了更快地抵达结尾。遇到一句值得停留的话，可以划下一道线，在旁边记下此刻想到的事。<mark>留白是阅读的一部分</mark>，也是下一次翻开这页时，接续思考的地方。',
+    second: '一条线可以标出重点，一句短评可以留下问题。等到重新阅读，字句还是原来的字句，页边的想法却会提醒你，当时是怎样理解它的。',
+    quote: '比起记住每一句话，记下为什么停下来更有用。',
+  },
+  {
+    heading: '重读时，<br>与旧笔记相遇',
+    subtitle: '同一页文字，也可以有不同的读法。',
+    section: '在原来的位置继续',
+    body: '翻到做过批注的页面，先重读那一段，再看看当时写在页边的话。新的经验会让同一句话有不同的重量。',
+    second: '试着用中性笔写下一个关键词，用马克笔标出一句关键的话。最后，在它旁边留一个问题，等下次阅读时再回来回答。',
+    quote: '阅读可以从上次停下的地方重新开始。',
+  },
+];
+const demoNotes = [
+  { id: 'demo-note-a', page: 1, x: .82, y: .478, text: '“留白是阅读的一部分”适合提醒自己，看到有启发的地方可以先停一下。' },
+  { id: 'demo-note-b', page: 2, x: .78, y: .568, text: '重读时，可以先回顾旧批注，再补上现在的理解。' },
+];
+
+let source = demo;
+let annotations = { strokes: [], notes: demoNotes };
+let page = 1;
+let mediaSize = paper;
+let scale = 1;
+let manualZoom = null;
+let mode = 'read';
+let gesture = null;
+let undoStack = [];
+let redoStack = [];
+let pdfRendering = null;
+let mediaRevision = 0;
+let openRevision = 0;
+let openingTask = null;
+let activeNote = null;
+let notifyTimer = 0;
+let thumbObserver = null;
+let pdfModule = null;
+let thumbnailQueue = [];
+let thumbnailCount = 0;
+
+const sheet = $('sheet');
+const viewport = $('viewport');
+const ink = $('ink');
+const inkContext = ink.getContext('2d');
+const noteDialog = $('note-dialog');
+const tones = {
+  pen: [['#254b3a', '墨绿'], ['#20242b', '黑色'], ['#345fbb', '蓝色'], ['#ac4244', '红色']],
+  marker: [['#ecc744', '黄色'], ['#73c998', '绿色'], ['#ec90a7', '粉色'], ['#78b6ea', '蓝色']],
+};
+const brushes = { pen: { color: 0, width: 2.5 }, marker: { color: 0, width: 17 } };
+const widthChoices = { pen: [[1.4, '细'], [2.5, '中'], [4.5, '粗']], marker: [[10, '细'], [17, '中'], [26, '粗']] };
+const storageKey = () => `yebian:annotations:v1:${source.id}`;
+const clamp = (number, low, high) => Math.max(low, Math.min(high, number));
+
+function element(tag, className, value) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (value !== undefined) node.textContent = value;
+  return node;
+}
+
+function notify(message, duration = 3200) {
+  clearTimeout(notifyTimer);
+  $('toast').textContent = message;
+  $('toast').hidden = false;
+  notifyTimer = setTimeout(() => { $('toast').hidden = true; }, duration);
+}
+
+function restore() {
+  annotations = { strokes: [], notes: source.kind === 'demo' ? demoNotes : [] };
+  page = 1;
+  try {
+    const data = JSON.parse(localStorage.getItem(storageKey()));
+    if (!Array.isArray(data?.strokes) || !Array.isArray(data.notes)) return;
+    annotations = { strokes: data.strokes, notes: data.notes };
+    page = clamp(Number(data.page) || 1, 1, source.count);
+  } catch {
+    notify('浏览器无法读取已保存的批注。');
+  }
+}
+
+function save() {
+  try {
+    localStorage.setItem(storageKey(), JSON.stringify({ ...annotations, page }));
+    $('save-status').lastElementChild.textContent = '仅保存在本机';
+  } catch {
+    $('save-status').lastElementChild.textContent = '保存失败';
+    notify('浏览器存储不可用或已满，本次修改尚未保存。');
+  }
+}
+
+function updateHistoryControls() {
+  $('undo').disabled = undoStack.length === 0;
+  $('redo').disabled = redoStack.length === 0;
+}
+
+function commit(next, previous = annotations) {
+  undoStack.push(previous);
+  if (undoStack.length > 60) undoStack.shift();
+  redoStack = [];
+  annotations = next;
+  refreshAnnotations();
+  save();
+}
+
+function historyMove(back) {
+  const from = back ? undoStack : redoStack;
+  const to = back ? redoStack : undoStack;
+  if (!from.length) return;
+  to.push(annotations);
+  annotations = from.pop();
+  refreshAnnotations();
+  save();
+}
+
+function setMode(next) {
+  if (gesture) releaseGesture();
+  mode = next;
+  sheet.dataset.mode = next;
+  document.querySelectorAll('.mode').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
+  });
+  $('add-note').setAttribute('aria-pressed', String(mode === 'note'));
+  renderInkOptions();
+  if (mode === 'note') notify('点击页面上想添加笔记的位置。');
+}
+
+function renderInkOptions() {
+  const options = $('ink-options');
+  options.replaceChildren();
+  options.hidden = !tones[mode];
+  if (options.hidden) return;
+  const brush = brushes[mode];
+  tones[mode].forEach(([color, name], index) => {
+    const button = element('button', 'swatch');
+    button.title = name;
+    button.setAttribute('aria-label', name);
+    button.setAttribute('aria-pressed', String(brush.color === index));
+    button.style.setProperty('--swatch', color);
+    button.addEventListener('click', () => {
+      brush.color = index;
+      options.querySelectorAll('.swatch').forEach((swatch, current) => {
+        swatch.setAttribute('aria-pressed', String(index === current));
+      });
+    });
+    options.append(button);
+  });
+  const select = element('select', 'width-select');
+  select.setAttribute('aria-label', '笔触粗细');
+  widthChoices[mode].forEach(([value, label]) => select.add(new Option(label, value)));
+  select.value = brush.width;
+  select.addEventListener('change', () => { brush.width = Number(select.value); });
+  options.append(select);
+}
+
+function effectiveScale() {
+  const horizontalPadding = matchMedia('(max-width: 490px)').matches ? 23 : 55;
+  const availableWidth = Math.max(160, viewport.clientWidth - horizontalPadding);
+  return manualZoom ?? Math.min(1.05, availableWidth / mediaSize.width);
+}
+
+function pixels(width, height, maxPixels) {
+  return Math.min(devicePixelRatio || 1, 2.5, Math.sqrt(maxPixels / (width * height)));
+}
+
+function applySize() {
+  scale = effectiveScale();
+  const width = Math.round(mediaSize.width * scale);
+  const height = Math.round(mediaSize.height * scale);
+  sheet.style.width = `${width}px`;
+  sheet.style.height = `${height}px`;
+  const layer = $('page-content').querySelector('.scaled-page');
+  if (layer) layer.style.transform = `scale(${scale})`;
+  const ratio = pixels(width, height, 7_000_000);
+  ink.width = Math.round(width * ratio);
+  ink.height = Math.round(height * ratio);
+  drawInk();
+  $('zoom-reset').textContent = `${Math.round(scale * 100)}%`;
+  $('zoom-in').disabled = scale >= 2.5;
+  $('zoom-out').disabled = scale <= .2;
+}
+
+function drawStroke(stroke) {
+  if (!stroke.points.length) return;
+  const { width, height } = ink;
+  const [first, ...next] = stroke.points;
+  const size = stroke.width * width;
+  inkContext.save();
+  inkContext.globalAlpha = stroke.mode === 'marker' ? .34 : 1;
+  inkContext.strokeStyle = stroke.color;
+  inkContext.fillStyle = stroke.color;
+  inkContext.lineCap = stroke.mode === 'marker' ? 'square' : 'round';
+  inkContext.lineJoin = 'round';
+  inkContext.lineWidth = size;
+  inkContext.beginPath();
+  if (!next.length) {
+    if (stroke.mode === 'marker') inkContext.fillRect(first.x * width - size / 2, first.y * height - size / 2, size, size);
+    else {
+      inkContext.arc(first.x * width, first.y * height, size / 2, 0, Math.PI * 2);
+      inkContext.fill();
+    }
+  } else {
+    inkContext.moveTo(first.x * width, first.y * height);
+    for (const point of next) inkContext.lineTo(point.x * width, point.y * height);
+    inkContext.stroke();
+  }
+  inkContext.restore();
+}
+
+function drawInk() {
+  inkContext.clearRect(0, 0, ink.width, ink.height);
+  for (const stroke of annotations.strokes) if (stroke.page === page) drawStroke(stroke);
+  if (gesture?.stroke) drawStroke(gesture.stroke);
+}
+
+function position(event) {
+  const rect = ink.getBoundingClientRect();
+  return {
+    x: clamp((event.clientX - rect.left) / rect.width, 0, 1),
+    y: clamp((event.clientY - rect.top) / rect.height, 0, 1),
+  };
+}
+
+function segmentDistance(target, first, last, aspect) {
+  const dx = last.x - first.x;
+  const dy = (last.y - first.y) * aspect;
+  const tx = target.x - first.x;
+  const ty = (target.y - first.y) * aspect;
+  const squared = dx * dx + dy * dy;
+  const percent = squared ? clamp((tx * dx + ty * dy) / squared, 0, 1) : 0;
+  return Math.hypot(tx - dx * percent, ty - dy * percent);
+}
+
+function eraseAt(point) {
+  const aspect = mediaSize.height / mediaSize.width;
+  const strokes = annotations.strokes.filter((stroke) => {
+    if (stroke.page !== page) return true;
+    const proximity = stroke.width / 2 + 12 / sheet.clientWidth;
+    return !stroke.points.some((end, index) =>
+      segmentDistance(point, stroke.points[Math.max(0, index - 1)], end, aspect) <= proximity);
+  });
+  if (strokes.length === annotations.strokes.length) return;
+  annotations = { ...annotations, strokes };
+  drawInk();
+}
+
+function releaseGesture() {
+  if (!gesture) return;
+  const finished = gesture;
+  gesture = null;
+  if (ink.hasPointerCapture(finished.pointer)) ink.releasePointerCapture(finished.pointer);
+  if (finished.stroke) commit({ ...annotations, strokes: [...annotations.strokes, finished.stroke] });
+  else if (finished.previous !== annotations) commit(annotations, finished.previous);
+}
+
+ink.addEventListener('pointerdown', (event) => {
+  if (!event.isPrimary || event.button !== 0 || mode === 'read' || gesture || $('sheet').dataset.loading === 'true') return;
+  const point = position(event);
+  if (mode === 'note') {
+    editNote({ id: null, page, ...point });
+    return;
+  }
+  ink.setPointerCapture(event.pointerId);
+  gesture = { pointer: event.pointerId, previous: annotations };
+  if (mode === 'erase') eraseAt(point);
+  else {
+    const brush = brushes[mode];
+    gesture.stroke = {
+      page, mode, color: tones[mode][brush.color][0],
+      width: brush.width / sheet.clientWidth, points: [point],
+    };
+    drawInk();
+  }
+});
+
+let inkFrame = 0;
+ink.addEventListener('pointermove', (event) => {
+  if (gesture?.pointer !== event.pointerId) return;
+  if (!gesture.stroke) {
+    eraseAt(position(event));
+    return;
+  }
+  const events = event.getCoalescedEvents?.() ?? [];
+  for (const item of events.length ? events : [event]) {
+    const point = position(item);
+    const previous = gesture.stroke.points.at(-1);
+    if (Math.hypot((point.x - previous.x) * sheet.clientWidth, (point.y - previous.y) * sheet.clientHeight) >= .65) {
+      gesture.stroke.points.push(point);
+    }
+  }
+  if (!inkFrame) inkFrame = requestAnimationFrame(() => {
+    inkFrame = 0;
+    drawInk();
+  });
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  ink.addEventListener(type, (event) => {
+    if (gesture?.pointer !== event.pointerId) return;
+    if (type === 'pointerup' && gesture.stroke) {
+      const point = position(event);
+      const last = gesture.stroke.points.at(-1);
+      if (Math.hypot((point.x - last.x) * sheet.clientWidth, (point.y - last.y) * sheet.clientHeight) >= .65) {
+        gesture.stroke.points.push(point);
+      }
+    }
+    releaseGesture();
+  });
+}
+
+function noteTitle(note, index) {
+  return `第 ${note.page} 页 · 笔记 ${index + 1}`;
+}
+
+function renderNotes() {
+  $('note-count').textContent = annotations.notes.length;
+  $('pins').replaceChildren();
+  $('note-list').replaceChildren();
+  if (!annotations.notes.length) {
+    $('note-list').append(element('p', 'empty-notes', '还没有笔记。点击「添加位置笔记」，再在页面上选一个位置。'));
+  }
+  annotations.notes.forEach((note, index) => {
+    const item = element('button', 'note-item');
+    const meta = element('div', 'note-meta');
+    meta.append(element('span', 'note-location', noteTitle(note, index)));
+    if (note.updated) {
+      const time = element('time', '', new Date(note.updated).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' }));
+      time.dateTime = note.updated;
+      meta.append(time);
+    }
+    item.append(meta, element('p', 'note-body', note.text));
+    item.addEventListener('click', async () => {
+      closeMobilePanels();
+      await goTo(note.page, { reveal: note });
+      editNote(note);
+    });
+    $('note-list').append(item);
+    if (note.page !== page) return;
+    const pin = element('button', 'pin', String(index + 1));
+    pin.style.left = `${clamp(note.x, .015, .985) * 100}%`;
+    pin.style.top = `${clamp(note.y, .013, .987) * 100}%`;
+    pin.setAttribute('aria-label', noteTitle(note, index));
+    pin.dataset.note = note.id;
+    pin.addEventListener('click', () => editNote(note));
+    $('pins').append(pin);
+  });
+}
+
+function editNote(note) {
+  activeNote = note;
+  $('note-page-label').textContent = `第 ${note.page} 页`;
+  $('note-dialog-title').textContent = note.id ? '查看与编辑笔记' : '添加笔记';
+  $('note-text').value = note.text ?? '';
+  $('delete-note').hidden = !note.id;
+  noteDialog.showModal();
+  $('note-text').focus();
+}
+
+function refreshAnnotations() {
+  drawInk();
+  renderNotes();
+  updateHistoryControls();
+}
+
+$('note-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const text = $('note-text').value.trim();
+  if (!text) return;
+  const note = { ...activeNote, id: activeNote.id ?? crypto.randomUUID(), text, updated: new Date().toISOString() };
+  const notes = activeNote.id ? annotations.notes.map((item) => item.id === note.id ? note : item) : [...annotations.notes, note];
+  commit({ ...annotations, notes });
+  noteDialog.close();
+  setMode('read');
+});
+$('delete-note').addEventListener('click', () => {
+  if (!activeNote?.id) return;
+  commit({ ...annotations, notes: annotations.notes.filter((note) => note.id !== activeNote.id) });
+  noteDialog.close();
+  setMode('read');
+});
+for (const id of ['close-note', 'cancel-note']) $(id).addEventListener('click', () => noteDialog.close());
+noteDialog.addEventListener('close', () => { activeNote = null; });
+
+function renderSample() {
+  const content = chapters[page - 1];
+  const article = element('article', 'article scaled-page');
+  article.innerHTML = `
+    <div class="article-kicker"><span>页边文集 · 阅读随笔</span><span>${String(page).padStart(2, '0')} / 02</span></div>
+    <h1>${content.heading}</h1>
+    <p class="article-dek">${content.subtitle}</p>
+    <h2>${content.section}</h2>
+    <p>${content.body}</p>
+    <p>${content.second}</p>
+    <blockquote class="article-quote">${content.quote}</blockquote>`;
+  return article;
+}
+
+function renderTextPage() {
+  const article = element('article', 'text-page scaled-page');
+  for (const { text, type } of source.pages[page - 1]) {
+    article.append(element('div', `text-line ${type}`, text || '\u00a0'));
+  }
+  return article;
+}
+
+function parseText(text, markdown) {
+  const measure = document.createElement('canvas').getContext('2d');
+  measure.font = '750 18px "Noto Sans CJK SC", sans-serif';
+  const lines = [];
+  let code = false;
+  for (let textLine of text.replace(/^\uFEFF/, '').split(/\r\n|\r|\n/)) {
+    let type = '';
+    if (markdown && /^\s*(```|~~~)/.test(textLine)) {
+      code = !code;
+      continue;
+    }
+    if (markdown && !code) {
+      if (/^#{1,6}\s+/.test(textLine)) {
+        type = 'heading';
+        textLine = textLine.replace(/^#{1,6}\s+/, '');
+      } else if (/^>\s?/.test(textLine)) {
+        type = 'quote';
+        textLine = textLine.replace(/^>\s?/, '');
+      } else if (/^\s*[-*+]\s+/.test(textLine)) {
+        textLine = textLine.replace(/^(\s*)[-*+]\s+/, '$1• ');
+      }
+    }
+    let line = '';
+    for (const character of textLine.replace(/\t/g, '    ')) {
+      if (line && measure.measureText(line + character).width > 620) {
+        lines.push({ text: line, type });
+        line = '';
+      }
+      line += character;
+    }
+    lines.push({ text: line, type });
+  }
+  const pages = [];
+  for (let start = 0; start < lines.length; start += 32) pages.push(lines.slice(start, start + 32));
+  return pages.length ? pages : [[{ text: '', type: '' }]];
+}
+
+function updateNavigation() {
+  $('page-count').textContent = source.count;
+  $('page-total').textContent = source.count;
+  $('page-number').value = page;
+  $('page-number').style.width = `${Math.max(3, String(source.count).length + 1)}ch`;
+  $('previous').disabled = page <= 1;
+  $('next').disabled = page >= source.count;
+  const selected = $('page-list').querySelector('[aria-current="page"]');
+  const current = $('page-list').children[page - 1];
+  if (selected !== current) {
+    selected?.removeAttribute('aria-current');
+    current?.setAttribute('aria-current', 'page');
+  }
+  if (current && current.offsetTop + current.offsetHeight > $('page-list').scrollTop + $('page-list').clientHeight + $('page-list').offsetTop) {
+    $('page-list').scrollTop = current.offsetTop - $('page-list').offsetTop;
+  } else if (current && current.offsetTop - $('page-list').offsetTop < $('page-list').scrollTop) {
+    $('page-list').scrollTop = current.offsetTop - $('page-list').offsetTop;
+  }
+}
+
+function miniPage(title, label, marked = false) {
+  const preview = element('div', 'mini-page');
+  preview.append(element('small', '', label), element('strong', '', title));
+  for (let line = 0; line < 7; line++) preview.append(element('i', line === 2 && marked ? 'marked' : ''));
+  return preview;
+}
+
+async function processThumbnails() {
+  while (thumbnailQueue.length && thumbnailCount < 3) {
+    const { box, documentSource } = thumbnailQueue.shift();
+    thumbnailCount++;
+    void (async () => {
+      try {
+        if (documentSource !== source || !box.isConnected) return;
+        const pdfPage = await documentSource.pdf.getPage(Number(box.dataset.page));
+        if (documentSource !== source || !box.isConnected) return;
+        const original = pdfPage.getViewport({ scale: 1 });
+        const preview = pdfPage.getViewport({ scale: Math.min(180 / original.width, 230 / original.height) });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.ceil(preview.width);
+        canvas.height = Math.ceil(preview.height);
+        await pdfPage.render({ canvas, viewport: preview }).promise;
+        if (documentSource === source && box.isConnected) box.replaceChildren(canvas);
+      } catch {
+        // The page button remains usable when its thumbnail cannot render.
+      } finally {
+        thumbnailCount--;
+        void processThumbnails();
+      }
+    })();
+  }
+}
+
+function renderPageList() {
+  const list = $('page-list');
+  thumbObserver?.disconnect();
+  thumbnailQueue = [];
+  list.replaceChildren();
+  if (source.kind === 'pdf') {
+    const documentSource = source;
+    thumbObserver = new IntersectionObserver((entries, observer) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        observer.unobserve(entry.target);
+        thumbnailQueue.push({ box: entry.target, documentSource });
+      }
+      void processThumbnails();
+    }, { root: list, rootMargin: '90px' });
+  }
+  const fragment = document.createDocumentFragment();
+  for (let number = 1; number <= source.count; number++) {
+    const button = element('button', 'page-choice');
+    button.textContent = '';
+    button.setAttribute('aria-label', `第 ${number} 页`);
+    const preview = element('div', 'thumbnail');
+    preview.setAttribute('aria-hidden', 'true');
+    if (source.kind === 'demo') {
+      preview.append(miniPage(chapters[number - 1].heading.replace('<br>', '\n'), '阅读随笔', number === 1));
+    } else if (source.kind === 'image') {
+      const image = element('img');
+      image.alt = '';
+      image.src = source.url;
+      preview.append(image);
+    } else if (source.kind === 'pdf') {
+      preview.dataset.page = number;
+      preview.append(miniPage('PDF', `第 ${number} 页`));
+      thumbObserver.observe(preview);
+    } else {
+      const first = source.pages[number - 1].find((line) => line.text.trim());
+      preview.append(miniPage(first?.text.slice(0, 16) ?? '', source.label));
+    }
+    button.append(preview, element('span', '', `第 ${number} 页`));
+    button.addEventListener('click', () => {
+      closeMobilePanels();
+      void goTo(number);
+    });
+    fragment.append(button);
+  }
+  list.append(fragment);
+  updateNavigation();
+}
+
+function renderPdfPage(pdfPage, canvas, revision) {
+  const factor = scale * pixels(sheet.clientWidth, sheet.clientHeight, 12_000_000);
+  const realViewport = pdfPage.getViewport({ scale: factor });
+  canvas.width = Math.ceil(realViewport.width);
+  canvas.height = Math.ceil(realViewport.height);
+  const task = pdfPage.render({ canvas, viewport: realViewport });
+  pdfRendering = task;
+  return task.promise.catch((error) => {
+    if (error.name !== 'RenderingCancelledException' && revision === mediaRevision) throw error;
+  }).finally(() => { if (pdfRendering === task) pdfRendering = null; });
+}
+
+async function showPage({ resetScroll = true } = {}) {
+  const revision = ++mediaRevision;
+  pdfRendering?.cancel();
+  const documentSource = source;
+  const number = page;
+  const content = $('page-content');
+  sheet.dataset.loading = 'true';
+  if (resetScroll) viewport.scrollTo(0, 0);
+  updateNavigation();
+  refreshAnnotations();
+  try {
+    if (documentSource.kind === 'pdf') {
+      const pdfPage = await documentSource.pdf.getPage(number);
+      if (revision !== mediaRevision) return;
+      mediaSize = pdfPage.getViewport({ scale: 1 });
+      const canvas = document.createElement('canvas');
+      canvas.setAttribute('aria-label', `PDF 第 ${number} 页`);
+      content.replaceChildren(canvas);
+      applySize();
+      await renderPdfPage(pdfPage, canvas, revision);
+    } else {
+      mediaSize = documentSource.dimensions ?? paper;
+      if (documentSource.kind === 'image') {
+        const picture = element('img');
+        picture.alt = documentSource.title;
+        picture.src = documentSource.url;
+        content.replaceChildren(picture);
+      } else {
+        content.replaceChildren(documentSource.kind === 'demo' ? renderSample() : renderTextPage());
+      }
+      applySize();
+    }
+  } catch {
+    if (revision === mediaRevision) {
+      content.replaceChildren(element('p', 'empty-notes', '此页无法显示，请尝试切换页面或重新打开文件。'));
+      notify(`第 ${number} 页渲染失败。`);
+    }
+  } finally {
+    if (revision === mediaRevision) delete sheet.dataset.loading;
+  }
+}
+
+async function goTo(number, { reveal } = {}) {
+  if (gesture) releaseGesture();
+  const next = clamp(Math.trunc(number || page), 1, source.count);
+  if (next !== page) {
+    page = next;
+    save();
+    await showPage();
+  } else updateNavigation();
+  if (reveal && page === reveal.page) {
+    const pin = [...$('pins').children].find((item) => item.dataset.note === reveal.id);
+    pin?.scrollIntoView({ block: 'center', inline: 'nearest' });
+  }
+}
+
+function resizePage() {
+  if (source.kind === 'pdf') void showPage({ resetScroll: false });
+  else applySize();
+}
+
+function zoomBy(multiplier) {
+  manualZoom = clamp(Math.round(scale * multiplier * 100) / 100, .2, 2.5);
+  resizePage();
+}
+
+async function loadPdf(data, request) {
+  if (!pdfModule) {
+    const vendor = new URL('./vendor/', import.meta.url);
+    pdfModule = import('./vendor/pdf.min.mjs').then((library) => {
+      library.GlobalWorkerOptions.workerSrc = new URL('pdf.worker.min.mjs', vendor).href;
+      return library;
+    }).catch((error) => { pdfModule = null; throw error; });
+  }
+  const library = await pdfModule;
+  if (request !== openRevision) return null;
+  const vendor = new URL('./vendor/', import.meta.url);
+  const task = library.getDocument({
+    data, cMapUrl: new URL('cmaps/', vendor).href, cMapPacked: true,
+    standardFontDataUrl: new URL('standard_fonts/', vendor).href,
+    wasmUrl: new URL('wasm/', vendor).href,
+    iccUrl: new URL('iccs/', vendor).href,
+  });
+  openingTask = task;
+  try {
+    return await task.promise;
+  } finally {
+    if (openingTask === task) openingTask = null;
+  }
+}
+
+async function openFile(file) {
+  if (!file) return;
+  const request = ++openRevision;
+  if (openingTask) void openingTask.destroy().catch(() => {});
+  const ext = file.name.split('.').pop().toLowerCase();
+  const isPdf = ext === 'pdf' || file.type === 'application/pdf';
+  const isText = ['txt', 'md', 'markdown'].includes(ext) || file.type === 'text/plain';
+  const isImage = file.type.startsWith('image/') || ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif', 'svg'].includes(ext);
+  if (!isPdf && !isText && !isImage) {
+    notify('支持 PDF、TXT、Markdown 和常见图片格式。');
+    return;
+  }
+  notify('正在打开文件…', 18000);
+  let next;
+  try {
+    const data = await file.arrayBuffer();
+    if (request !== openRevision) return;
+    const digest = await crypto.subtle.digest('SHA-256', data);
+    if (request !== openRevision) return;
+    const id = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+    if (isPdf) {
+      const pdf = await loadPdf(new Uint8Array(data), request);
+      if (!pdf) return;
+      next = { kind: 'pdf', count: pdf.numPages, label: 'PDF', pdf };
+    } else if (isImage) {
+      const url = URL.createObjectURL(file);
+      try {
+        const picture = new Image();
+        picture.src = url;
+        await picture.decode();
+        const normalizer = Math.min(794 / picture.naturalWidth, 1800 / picture.naturalHeight);
+        next = { kind: 'image', count: 1, label: '图片', url, dimensions: {
+          width: picture.naturalWidth * normalizer, height: picture.naturalHeight * normalizer,
+        } };
+      } catch (error) {
+        URL.revokeObjectURL(url);
+        throw error;
+      }
+    } else {
+      const markdown = ext !== 'txt' && ['md', 'markdown'].includes(ext);
+      const pages = parseText(new TextDecoder().decode(data), markdown);
+      next = { kind: 'text', count: pages.length, label: markdown ? 'MD' : 'TXT', pages };
+    }
+    if (request !== openRevision) {
+      if (next.url) URL.revokeObjectURL(next.url);
+      if (next.pdf) void next.pdf.loadingTask.destroy().catch(() => {});
+      return;
+    }
+    if (gesture) releaseGesture();
+    if (source.url) URL.revokeObjectURL(source.url);
+    if (source.pdf) void source.pdf.loadingTask.destroy().catch(() => {});
+    source = { ...next, id, title: file.name };
+    manualZoom = null;
+    undoStack = [];
+    redoStack = [];
+    restore();
+    setMode('read');
+    closeMobilePanels();
+    $('document-title').textContent = source.title;
+    $('document-title').title = source.title;
+    $('file-type').textContent = source.label;
+    renderPageList();
+    $('toast').hidden = true;
+    await showPage();
+  } catch (error) {
+    if (request !== openRevision) return;
+    notify(error?.name === 'PasswordException' ? '暂不支持打开需要密码的 PDF。' : '无法打开文件，请确认文件完整且格式受支持。', 5000);
+  }
+}
+
+function closeMobilePanels() {
+  for (const [button, panel] of [['toggle-pages', 'pages-panel'], ['toggle-notes', 'notes-panel']]) {
+    $(panel).classList.remove('open');
+    $(button).setAttribute('aria-expanded', 'false');
+  }
+}
+
+for (const [button, panel] of [['toggle-pages', 'pages-panel'], ['toggle-notes', 'notes-panel']]) {
+  $(button).addEventListener('click', () => {
+    const willOpen = !$(panel).classList.contains('open');
+    closeMobilePanels();
+    $(panel).classList.toggle('open', willOpen);
+    $(button).setAttribute('aria-expanded', String(willOpen));
+  });
+}
+
+$('open-file').addEventListener('click', () => $('file-input').click());
+$('file-input').addEventListener('change', (event) => {
+  void openFile(event.target.files[0]);
+  event.target.value = '';
+});
+$('add-note').addEventListener('click', () => { closeMobilePanels(); setMode('note'); });
+document.querySelectorAll('.mode').forEach((button) => button.addEventListener('click', () => setMode(button.dataset.mode)));
+$('undo').addEventListener('click', () => historyMove(true));
+$('redo').addEventListener('click', () => historyMove(false));
+$('previous').addEventListener('click', () => void goTo(page - 1));
+$('next').addEventListener('click', () => void goTo(page + 1));
+$('page-number').addEventListener('change', (event) => void goTo(Number(event.target.value)));
+$('page-number').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') event.target.blur();
+});
+$('zoom-out').addEventListener('click', () => zoomBy(.83));
+$('zoom-in').addEventListener('click', () => zoomBy(1.2));
+$('zoom-reset').addEventListener('click', () => { manualZoom = null; resizePage(); });
+
+let dragDepth = 0;
+window.addEventListener('dragenter', (event) => {
+  if (!event.dataTransfer?.types.includes('Files')) return;
+  event.preventDefault();
+  dragDepth++;
+  $('drop-cover').hidden = false;
+});
+window.addEventListener('dragover', (event) => {
+  if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
+});
+window.addEventListener('dragleave', () => {
+  if (dragDepth) dragDepth--;
+  if (!dragDepth) $('drop-cover').hidden = true;
+});
+window.addEventListener('drop', (event) => {
+  if (!event.dataTransfer?.types.includes('Files')) return;
+  event.preventDefault();
+  dragDepth = 0;
+  $('drop-cover').hidden = true;
+  if (!noteDialog.open) void openFile(event.dataTransfer.files[0]);
+});
+
+document.addEventListener('keydown', (event) => {
+  if (noteDialog.open || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName) || event.target.isContentEditable) return;
+  const key = event.key.toLowerCase();
+  if ((event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y')) {
+    event.preventDefault();
+    historyMove(key === 'z' && !event.shiftKey);
+    return;
+  }
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  const shortcuts = { v: 'read', p: 'pen', h: 'marker', e: 'erase', n: 'note' };
+  if (shortcuts[key]) setMode(shortcuts[key]);
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    event.preventDefault();
+    void goTo(page + (event.key === 'ArrowLeft' ? -1 : 1));
+  }
+  if (event.key === 'Escape') { closeMobilePanels(); setMode('read'); }
+});
+
+let resizeTimer = 0;
+let viewportWidth = 0;
+new ResizeObserver(() => {
+  if (viewportWidth === viewport.clientWidth) return;
+  viewportWidth = viewport.clientWidth;
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(resizePage, 100);
+}).observe(viewport);
+restore();
+renderPageList();
+void showPage();

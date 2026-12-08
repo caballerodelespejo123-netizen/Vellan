@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="阅读本地文档，手写批注，在阅读的位置留下笔记。">
+  <title>页边 · 批注阅读器</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./reader.js"></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand"><span class="brand-mark" data-icon="book"></span><span>页边</span><span class="brand-divider"></span><span class="brand-caption">批注阅读器</span></div>
+    <div class="header-document"><span data-icon="file"></span><span id="document-title">阅读随笔</span><span id="file-type" class="file-type">示例</span></div>
+    <div class="header-actions">
+      <span id="save-status" class="save-status" role="status"><span data-icon="shield"></span><span>仅保存在本机</span></span>
+      <button id="open-file" class="primary"><span data-icon="upload"></span>打开文件</button>
+      <input id="file-input" type="file" accept=".pdf,.txt,.md,.markdown,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.svg,image/*,application/pdf,text/plain,text/markdown" hidden>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="page-sidebar" id="pages-panel" aria-label="页面列表">
+      <div class="side-top"><span data-icon="layers"></span><h2>页面</h2><span class="side-count" id="page-count">2</span></div>
+      <nav id="page-list" class="page-list"></nav>
+      <div class="sidebar-bottom"><span data-icon="lock"></span><span>文件不会上传</span></div>
+    </aside>
+
+    <section class="reading-area" aria-label="文档阅读区">
+      <div class="tool-row">
+        <div class="toolbar" role="group" aria-label="批注工具">
+          <button class="tool icon-only panel-toggle" id="toggle-pages" title="页面列表" aria-label="页面列表" aria-expanded="false"><span data-icon="layers"></span></button>
+          <button class="tool mode icon-only" data-mode="read" title="阅读 (V)" aria-label="阅读" aria-pressed="true"><span data-icon="cursor"></span></button>
+          <button class="tool mode" data-mode="pen" title="中性笔 (P)" aria-pressed="false"><span data-icon="pen"></span><span class="tool-text">中性笔</span></button>
+          <button class="tool mode" data-mode="marker" title="马克笔 (H)" aria-pressed="false"><span data-icon="marker"></span><span class="tool-text">马克笔</span></button>
+          <button class="tool mode icon-only" data-mode="erase" title="橡皮擦 (E)" aria-label="橡皮擦" aria-pressed="false"><span data-icon="eraser"></span></button>
+          <button class="tool mode icon-only" data-mode="note" title="添加笔记 (N)" aria-label="添加笔记" aria-pressed="false"><span data-icon="pin"></span></button>
+          <span class="tool-divider"></span>
+          <button class="tool icon-only" id="undo" title="撤销 (Ctrl+Z)" aria-label="撤销"><span data-icon="undo"></span></button>
+          <button class="tool icon-only" id="redo" title="重做 (Ctrl+Shift+Z)" aria-label="重做"><span data-icon="redo"></span></button>
+          <button class="tool icon-only panel-toggle" id="toggle-notes" title="笔记列表" aria-label="笔记列表" aria-expanded="false"><span data-icon="message"></span></button>
+        </div>
+        <div id="ink-options" class="ink-options" hidden></div>
+      </div>
+
+      <div id="viewport" class="viewport" tabindex="0" aria-label="页面显示区域">
+        <div class="sheet-wrapper" id="sheet-wrapper">
+          <div id="sheet" class="sheet" data-mode="read">
+            <div id="page-content" class="page-content"></div>
+            <canvas id="ink" class="ink" aria-label="手写批注层"></canvas>
+            <div id="pins" class="pins"></div>
+          </div>
+        </div>
+      </div>
+      <div class="view-controls">
+        <div class="floating-controls">
+          <button id="previous" class="tool icon-only" title="上一页" aria-label="上一页"><span data-icon="left"></span></button>
+          <span class="pagination"><input id="page-number" inputmode="numeric" aria-label="页码"><span>/</span><span id="page-total">2</span></span>
+          <button id="next" class="tool icon-only" title="下一页" aria-label="下一页"><span data-icon="right"></span></button>
+          <span class="tool-divider"></span>
+          <button id="zoom-out" class="tool icon-only" title="缩小" aria-label="缩小"><span data-icon="minus"></span></button>
+          <button id="zoom-reset" class="tool zoom" title="适应页面宽度" aria-label="适应页面宽度">100%</button>
+          <button id="zoom-in" class="tool icon-only" title="放大" aria-label="放大"><span data-icon="plus"></span></button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="notes-sidebar" id="notes-panel" aria-label="笔记列表">
+      <div class="side-top notes-top"><span data-icon="message"></span><h2>页边笔记</h2><span class="side-count" id="note-count">0</span></div>
+      <button id="add-note" class="add-note"><span data-icon="plus"></span>添加位置笔记</button>
+      <div id="note-list" class="note-list"></div>
+    </aside>
+  </main>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+  <div id="drop-cover" class="drop-cover" hidden><div><span data-icon="upload"></span><strong>松开以打开文件</strong><span>PDF、TXT、Markdown、常见图片</span></div></div>
+
+  <dialog id="note-dialog">
+    <form id="note-form">
+      <div class="dialog-header"><div><span id="note-page-label" class="note-location"></span><h2 id="note-dialog-title">添加笔记</h2></div><button type="button" class="tool icon-only" id="close-note" aria-label="关闭"><span data-icon="close"></span></button></div>
+      <label for="note-text" class="sr-only">笔记内容</label>
+      <textarea id="note-text" placeholder="写下你的想法…" required maxlength="4000"></textarea>
+      <div class="dialog-actions"><button type="button" id="delete-note" class="danger" hidden>删除</button><div class="dialog-spacer"></div><button type="button" id="cancel-note" class="secondary">取消</button><button type="submit" class="primary">保存笔记</button></div>
+    </form>
+  </dialog>
+</body>
+</html>
