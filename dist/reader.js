@@ -1,3 +1,5 @@
+import { createLibrary } from './library.js';
+
 const $ = (id) => document.getElementById(id);
 const icons = {
   book: '<path d="M4 19V5a2 2 0 0 1 2-2h13v17H6a2 2 0 0 1 0-4h13M9 7h6m-6 4h4"/>',
@@ -6,6 +8,7 @@ const icons = {
   shield: '<path d="M12 22s7-3.5 7-10V5l-7-3-7 3v7c0 6.5 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/>',
   lock: '<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v2"/>',
   layers: '<rect x="4" y="3" width="13" height="16" rx="2"/><path d="M8 22h11a2 2 0 0 0 2-2V8M8 8h5m-5 4h5"/>',
+  library: '<path d="M3 20h18M5 17V5h4v12H5Zm4 0V4h4v13H9Zm4 0 3-12 4 1-3 11"/>',
   cursor: '<path d="m5 3 14 9-7 1.5L9 20 5 3Z"/>',
   pen: '<path d="m15 5 4 4m-9 9-6 2 2-6L17 3a1.5 1.5 0 0 1 2 0l2 2a1.5 1.5 0 0 1 0 2L10 18Z"/>',
   marker: '<path d="m16 3 5 5-9 9-5 1-1-1 1-5 9-9ZM5 16l3 3-2 2H3l2-5m7-9 5 5M9 21h12"/>',
@@ -83,6 +86,13 @@ const tones = {
 };
 const brushes = { pen: { color: 0, width: 2.5 }, marker: { color: 0, width: 17 } };
 const widthChoices = { pen: [[1.4, '细'], [2.5, '中'], [4.5, '粗']], marker: [[10, '细'], [17, '中'], [26, '粗']] };
+const pressureKey = 'yebian:pen-pressure';
+let penPressure = true;
+try {
+  penPressure = localStorage.getItem(pressureKey) !== 'off';
+} catch {
+  // A session can still use pressure when browser storage is unavailable.
+}
 const storageKey = () => `yebian:annotations:v1:${source.id}`;
 const clamp = (number, low, high) => Math.max(low, Math.min(high, number));
 
@@ -185,6 +195,22 @@ function renderInkOptions() {
   select.value = brush.width;
   select.addEventListener('change', () => { brush.width = Number(select.value); });
   options.append(select);
+  if (mode === 'pen') {
+    const toggle = element('button', 'pressure-toggle', '压感');
+    toggle.type = 'button';
+    toggle.setAttribute('aria-pressed', String(penPressure));
+    toggle.title = '使用手写笔力度控制线条粗细';
+    toggle.addEventListener('click', () => {
+      penPressure = !penPressure;
+      toggle.setAttribute('aria-pressed', String(penPressure));
+      try {
+        localStorage.setItem(pressureKey, penPressure ? 'on' : 'off');
+      } catch {
+        notify('已切换压感，浏览器无法保存这项设置。');
+      }
+    });
+    options.append(toggle);
+  }
 }
 
 function effectiveScale() {
@@ -214,6 +240,38 @@ function applySize() {
   $('zoom-out').disabled = scale <= .2;
 }
 
+function widthFactor(point) {
+  return point.pressure === undefined ? 1 : .35 + 1.3 * point.pressure;
+}
+
+function drawPressureStroke(points, width, height, size) {
+  let last = null;
+  inkContext.beginPath();
+  for (const point of points) {
+    const x = point.x * width;
+    const y = point.y * height;
+    const radius = size * widthFactor(point) / 2;
+    if (last) {
+      const dx = x - last.x;
+      const dy = y - last.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance) {
+        const nx = -dy / distance;
+        const ny = dx / distance;
+        inkContext.moveTo(last.x - nx * last.radius, last.y - ny * last.radius);
+        inkContext.lineTo(x - nx * radius, y - ny * radius);
+        inkContext.lineTo(x + nx * radius, y + ny * radius);
+        inkContext.lineTo(last.x + nx * last.radius, last.y + ny * last.radius);
+        inkContext.closePath();
+      }
+    }
+    inkContext.moveTo(x + radius, y);
+    inkContext.arc(x, y, radius, 0, Math.PI * 2);
+    last = { x, y, radius };
+  }
+  inkContext.fill();
+}
+
 function drawStroke(stroke) {
   if (!stroke.points.length) return;
   const { width, height } = ink;
@@ -226,6 +284,11 @@ function drawStroke(stroke) {
   inkContext.lineCap = stroke.mode === 'marker' ? 'square' : 'round';
   inkContext.lineJoin = 'round';
   inkContext.lineWidth = size;
+  if (first.pressure !== undefined) {
+    drawPressureStroke(stroke.points, width, height, size);
+    inkContext.restore();
+    return;
+  }
   inkContext.beginPath();
   if (!next.length) {
     if (stroke.mode === 'marker') inkContext.fillRect(first.x * width - size / 2, first.y * height - size / 2, size, size);
@@ -255,6 +318,21 @@ function position(event) {
   };
 }
 
+function strokePoint(event, pressureEnabled, previousPressure) {
+  const point = position(event);
+  if (!pressureEnabled) return point;
+  const pressure = event.type === 'pointerup' ? previousPressure : event.pressure;
+  return { ...point, pressure: Number.isFinite(pressure) ? clamp(pressure, 0, 1) : .5 };
+}
+
+function appendStrokePoint(event) {
+  const points = gesture.stroke.points;
+  const last = points.at(-1);
+  const point = strokePoint(event, gesture.pressureEnabled, last.pressure);
+  const distance = Math.hypot((point.x - last.x) * sheet.clientWidth, (point.y - last.y) * sheet.clientHeight);
+  if (distance >= .65 || Math.abs((point.pressure ?? .5) - (last.pressure ?? .5)) >= .04) points.push(point);
+}
+
 function segmentDistance(target, first, last, aspect) {
   const dx = last.x - first.x;
   const dy = (last.y - first.y) * aspect;
@@ -269,9 +347,11 @@ function eraseAt(point) {
   const aspect = mediaSize.height / mediaSize.width;
   const strokes = annotations.strokes.filter((stroke) => {
     if (stroke.page !== page) return true;
-    const proximity = stroke.width / 2 + 12 / sheet.clientWidth;
-    return !stroke.points.some((end, index) =>
-      segmentDistance(point, stroke.points[Math.max(0, index - 1)], end, aspect) <= proximity);
+    return !stroke.points.some((end, index) => {
+      const start = stroke.points[Math.max(0, index - 1)];
+      const proximity = stroke.width * Math.max(widthFactor(start), widthFactor(end)) / 2 + 12 / sheet.clientWidth;
+      return segmentDistance(point, start, end, aspect) <= proximity;
+    });
   });
   if (strokes.length === annotations.strokes.length) return;
   annotations = { ...annotations, strokes };
@@ -295,13 +375,13 @@ ink.addEventListener('pointerdown', (event) => {
     return;
   }
   ink.setPointerCapture(event.pointerId);
-  gesture = { pointer: event.pointerId, previous: annotations };
+  gesture = { pointer: event.pointerId, previous: annotations, pressureEnabled: mode === 'pen' && penPressure && event.pointerType === 'pen' };
   if (mode === 'erase') eraseAt(point);
   else {
     const brush = brushes[mode];
     gesture.stroke = {
       page, mode, color: tones[mode][brush.color][0],
-      width: brush.width / sheet.clientWidth, points: [point],
+      width: brush.width / sheet.clientWidth, points: [strokePoint(event, gesture.pressureEnabled)],
     };
     drawInk();
   }
@@ -315,13 +395,7 @@ ink.addEventListener('pointermove', (event) => {
     return;
   }
   const events = event.getCoalescedEvents?.() ?? [];
-  for (const item of events.length ? events : [event]) {
-    const point = position(item);
-    const previous = gesture.stroke.points.at(-1);
-    if (Math.hypot((point.x - previous.x) * sheet.clientWidth, (point.y - previous.y) * sheet.clientHeight) >= .65) {
-      gesture.stroke.points.push(point);
-    }
-  }
+  for (const item of events.length ? events : [event]) appendStrokePoint(item);
   if (!inkFrame) inkFrame = requestAnimationFrame(() => {
     inkFrame = 0;
     drawInk();
@@ -330,13 +404,7 @@ ink.addEventListener('pointermove', (event) => {
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
   ink.addEventListener(type, (event) => {
     if (gesture?.pointer !== event.pointerId) return;
-    if (type === 'pointerup' && gesture.stroke) {
-      const point = position(event);
-      const last = gesture.stroke.points.at(-1);
-      if (Math.hypot((point.x - last.x) * sheet.clientWidth, (point.y - last.y) * sheet.clientHeight) >= .65) {
-        gesture.stroke.points.push(point);
-      }
-    }
+    if (type === 'pointerup' && gesture.stroke) appendStrokePoint(event);
     releaseGesture();
   });
 }
@@ -678,7 +746,7 @@ async function loadPdf(data, request) {
   }
 }
 
-async function openFile(file) {
+async function openFile(file, storedRecord) {
   if (!file) return;
   const request = ++openRevision;
   if (openingTask) void openingTask.destroy().catch(() => {});
@@ -695,9 +763,9 @@ async function openFile(file) {
   try {
     const data = await file.arrayBuffer();
     if (request !== openRevision) return;
-    const digest = await crypto.subtle.digest('SHA-256', data);
+    const digest = storedRecord ? null : await crypto.subtle.digest('SHA-256', data);
     if (request !== openRevision) return;
-    const id = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+    const id = storedRecord?.id ?? Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
     if (isPdf) {
       const pdf = await loadPdf(new Uint8Array(data), request);
       if (!pdf) return;
@@ -741,12 +809,15 @@ async function openFile(file) {
     $('file-type').textContent = source.label;
     renderPageList();
     $('toast').hidden = true;
+    void library.remember(file, id, next.label);
     await showPage();
   } catch (error) {
     if (request !== openRevision) return;
     notify(error?.name === 'PasswordException' ? '暂不支持打开需要密码的 PDF。' : '无法打开文件，请确认文件完整且格式受支持。', 5000);
   }
 }
+
+const library = createLibrary({ openFile, notify, icon });
 
 function closeMobilePanels() {
   for (const [button, panel] of [['toggle-pages', 'pages-panel'], ['toggle-notes', 'notes-panel']]) {
@@ -802,11 +873,11 @@ window.addEventListener('drop', (event) => {
   event.preventDefault();
   dragDepth = 0;
   $('drop-cover').hidden = true;
-  if (!noteDialog.open) void openFile(event.dataTransfer.files[0]);
+  if (!noteDialog.open && !library.isOpen) void openFile(event.dataTransfer.files[0]);
 });
 
 document.addEventListener('keydown', (event) => {
-  if (noteDialog.open || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName) || event.target.isContentEditable) return;
+  if (noteDialog.open || library.isOpen || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName) || event.target.isContentEditable) return;
   const key = event.key.toLowerCase();
   if ((event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y')) {
     event.preventDefault();

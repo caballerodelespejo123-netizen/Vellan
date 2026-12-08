@@ -78,6 +78,10 @@ svg { display: block; width: 19px; height: 19px; flex-shrink: 0; }
 .swatch { width: 23px; height: 23px; border: 2px solid #fff; border-radius: 50%; background: var(--swatch); box-shadow: 0 0 0 1px #dfe7df; }
 .swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--green); }
 .width-select { background: #fff; color: var(--ink); border: 1px solid var(--faint); border-radius: 5px; padding: 4px; font-size: .875rem; }
+.pressure-toggle { min-height: 29px; border: 1px solid var(--faint); border-radius: 6px; padding: 2px 8px; background: #fff; color: var(--muted); font-size: .875rem; white-space: nowrap; }
+.pressure-toggle::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border: 1px solid currentColor; border-radius: 50%; vertical-align: 2px; }
+.pressure-toggle[aria-pressed="true"] { color: var(--green-deep); background: var(--tint); border-color: #bed6c5; }
+.pressure-toggle[aria-pressed="true"]::before { background: currentColor; }
 .viewport { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; outline: none; scrollbar-gutter: stable; }
 .sheet-wrapper { min-width: 100%; width: max-content; display: flex; justify-content: center; padding: 13px 22px 83px; }
 .sheet { position: relative; background: #fff; color: #243129; box-shadow: 0 8px 28px #253a2920; border: 1px solid #e0e5df; flex: 0 0 auto; overflow: hidden; }
@@ -130,6 +134,23 @@ dialog::backdrop { background: #142A214d; }
 .dialog-header h2 { margin: 8px 0 14px; font-size: 1.2rem; }
 dialog textarea { width: 100%; min-height: 140px; border: 1px solid #cbd8cc; border-radius: 8px; color: var(--ink); padding: 10px; line-height: 1.5; resize: vertical; }
 .dialog-actions { margin-top: 13px; align-items: center; }
+.library-dialog { width: min(650px, calc(100% - 28px)); max-height: min(720px, calc(100dvh - 28px)); overflow: auto; }
+.library-header h2 { margin: 0 0 4px; }
+.library-header p { margin: 0; color: var(--muted); font-size: .875rem; }
+.library-tools, .category-form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 17px; }
+.library-tools select { padding: 6px 9px; min-width: 128px; }
+.category-form { margin-top: 9px; }
+.category-form input { flex: 1 1 135px; min-width: 0; padding: 6px 9px; border: 1px solid #cbd8cc; border-radius: 7px; font-size: .875rem; }
+.library-status { margin: 13px 0 8px; color: var(--muted); font-size: .875rem; }
+.library-files { display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.library-file { display: grid; grid-template-columns: minmax(0, 1fr) minmax(75px, 120px) 35px; align-items: center; gap: 6px; padding: 4px 5px; border: 1px solid var(--faint); border-radius: 8px; }
+.library-file-open { display: flex; align-items: center; gap: 9px; border: 0; padding: 6px; border-radius: 6px; background: transparent; color: var(--ink); text-align: left; overflow: hidden; }
+.library-file-open:hover { background: var(--tint); }
+.library-file-icon { display: grid; place-items: center; width: 29px; height: 32px; border-radius: 5px; background: var(--tint); color: var(--green); flex-shrink: 0; }
+.library-file-text { display: grid; gap: 3px; min-width: 0; }
+.library-filename { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .875rem; font-weight: 650; }
+.library-file-meta { white-space: nowrap; color: var(--muted); font-size: .75rem; }
+.library-category { min-width: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 1100px) {
   .workspace { grid-template-columns: 170px minmax(0, 1fr) 243px; }
@@ -148,10 +169,16 @@ dialog textarea { width: 100%; min-height: 140px; border: 1px solid #cbd8cc; bor
   .brand { font-size: 1rem; gap: 5px; }
   .brand-mark { width: 31px; height: 31px; }
   .brand-caption, .brand-divider, .header-document [data-icon] { display: none; }
+  .header-actions { gap: 5px; }
+  .header-library { width: 38px; padding: 0; }
+  .header-library > span:last-child { display: none; }
   .primary { padding: 0 9px; }
   .tool-row { padding-inline: 3px; }
   .toolbar { max-width: 100%; gap: 1px; padding: 4px; }
   .toolbar .tool { padding: 0; width: 33px; }
   .toolbar .tool-text { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .sheet-wrapper { padding-inline: 9px; }
+  .library-dialog { padding: 14px; }
+  .library-file { grid-template-columns: minmax(0, 1fr) minmax(75px, 95px) 32px; gap: 4px; }
+  .library-file-icon { display: none; }
 }
