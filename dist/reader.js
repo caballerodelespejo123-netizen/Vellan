@@ -22,6 +22,9 @@ const icons = {
   right: '<path d="m10 6 6 6-6 6"/>',
   minus: '<path d="M5 12h14"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  toolbar: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 7.5h.01M10 7.5h.01"/>',
+  expand: '<path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/>',
+  collapse: '<path d="M3 9h6V3m12 6h-6V3M9 21v-6H3m12 6v-6h6"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
 };
 
@@ -76,6 +79,20 @@ let thumbnailCount = 0;
 
 const sheet = $('sheet');
 const viewport = $('viewport');
+const toolRow = $('tool-row');
+const toolbarToggle = $('toggle-toolbar');
+const fullscreenToggle = $('toggle-fullscreen');
+const toolbarKey = 'yebian:toolbar-hidden';
+let toolbarHidden = false;
+let readingFullscreen = false;
+let fullscreenToolbarHidden = true;
+let nativeFullscreen = false;
+let switchingFullscreen = false;
+try {
+  toolbarHidden = localStorage.getItem(toolbarKey) === 'true';
+} catch {
+  // The current session can still change the toolbar visibility.
+}
 const ink = $('ink');
 const single = { sheet, ink, content: $('page-content'), pins: $('pins'), number: 1, dimensions: paper };
 const layouts = ['vertical', 'horizontal', 'continuous'];
@@ -185,6 +202,7 @@ function historyMove(back) {
 
 function setMode(next) {
   if (gesture) releaseGesture();
+  if (next !== 'read' && toolRow.hidden) setToolbarHidden(false);
   mode = next;
   viewport.dataset.tool = next;
   sheet.dataset.mode = next;
@@ -1170,6 +1188,75 @@ function closeMobilePanels() {
   }
 }
 
+function syncReadingDisplay() {
+  const hidden = readingFullscreen ? fullscreenToolbarHidden : toolbarHidden;
+  toolRow.hidden = hidden;
+  const toolbarLabel = hidden ? '显示工具栏' : '隐藏工具栏';
+  toolbarToggle.setAttribute('aria-label', toolbarLabel);
+  toolbarToggle.setAttribute('aria-expanded', String(!hidden));
+  toolbarToggle.title = `${toolbarLabel} (T)`;
+
+  const fullscreenLabel = readingFullscreen ? '退出全屏' : '全屏阅读';
+  document.body.classList.toggle('reading-fullscreen', readingFullscreen);
+  fullscreenToggle.setAttribute('aria-label', fullscreenLabel);
+  fullscreenToggle.setAttribute('aria-pressed', String(readingFullscreen));
+  fullscreenToggle.title = `${fullscreenLabel} (F)`;
+  fullscreenToggle.firstElementChild.innerHTML = icon(readingFullscreen ? 'collapse' : 'expand');
+}
+
+function setToolbarHidden(hidden) {
+  if (hidden) {
+    closeMobilePanels();
+    setMode('read');
+  }
+  if (readingFullscreen) fullscreenToolbarHidden = hidden;
+  else {
+    toolbarHidden = hidden;
+    try { localStorage.setItem(toolbarKey, String(hidden)); } catch { /* Session-only preference. */ }
+  }
+  syncReadingDisplay();
+}
+
+function setReadingFullscreen(enabled) {
+  closeMobilePanels();
+  if (enabled) {
+    setMode('read');
+    fullscreenToolbarHidden = true;
+  } else if (toolbarHidden) setMode('read');
+  readingFullscreen = enabled;
+  syncReadingDisplay();
+}
+
+async function toggleFullscreen() {
+  if (switchingFullscreen) return;
+  switchingFullscreen = true;
+  try {
+    const root = document.documentElement;
+    if (readingFullscreen) {
+      if (document.fullscreenElement === root) await document.exitFullscreen();
+      setReadingFullscreen(false);
+      return;
+    }
+    setReadingFullscreen(true);
+    if (document.fullscreenEnabled && root.requestFullscreen) await root.requestFullscreen();
+  } catch {
+    // The reading-only layout remains available in embedded and mobile views.
+  } finally {
+    switchingFullscreen = false;
+  }
+}
+
+document.addEventListener('fullscreenchange', () => {
+  const active = document.fullscreenElement === document.documentElement;
+  if (nativeFullscreen && !active) {
+    setReadingFullscreen(false);
+  }
+  nativeFullscreen = active;
+});
+toolbarToggle.addEventListener('click', () => setToolbarHidden(!toolRow.hidden));
+fullscreenToggle.addEventListener('click', () => void toggleFullscreen());
+syncReadingDisplay();
+
 for (const [button, panel] of [['toggle-pages', 'pages-panel'], ['toggle-notes', 'notes-panel']]) {
   $(button).addEventListener('click', () => {
     const willOpen = !$(panel).classList.contains('open');
@@ -1308,6 +1395,14 @@ document.addEventListener('keydown', (event) => {
     return;
   }
   if (event.ctrlKey || event.metaKey || event.altKey) return;
+  if (key === 't' || key === 'f') {
+    event.preventDefault();
+    if (!event.repeat) {
+      if (key === 't') setToolbarHidden(!toolRow.hidden);
+      else void toggleFullscreen();
+    }
+    return;
+  }
   const shortcuts = { v: 'read', p: 'pen', h: 'marker', e: 'erase', n: 'note' };
   if (shortcuts[key]) setMode(shortcuts[key]);
   if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
@@ -1320,7 +1415,10 @@ document.addEventListener('keydown', (event) => {
     const direction = event.key === 'ArrowUp' || event.key === 'PageUp' ? -1 : 1;
     void goTo(page + direction);
   }
-  if (event.key === 'Escape') { closeMobilePanels(); setMode('read'); }
+  if (event.key === 'Escape') {
+    if (readingFullscreen) void toggleFullscreen();
+    else { closeMobilePanels(); setMode('read'); }
+  }
 });
 
 let resizeTimer = 0;

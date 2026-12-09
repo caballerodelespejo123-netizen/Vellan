@@ -29,7 +29,7 @@
     </aside>
 
     <section class="reading-area" aria-label="文档阅读区">
-      <div class="tool-row">
+      <div class="tool-row" id="tool-row">
         <div class="toolbar" role="group" aria-label="批注工具">
           <button class="tool icon-only panel-toggle" id="toggle-pages" title="页面列表" aria-label="页面列表" aria-expanded="false"><span data-icon="layers"></span></button>
           <button class="tool mode icon-only" data-mode="read" title="阅读 (V)" aria-label="阅读" aria-pressed="true"><span data-icon="cursor"></span></button>
@@ -69,6 +69,10 @@
           <button id="zoom-out" class="tool icon-only" title="缩小" aria-label="缩小"><span data-icon="minus"></span></button>
           <button id="zoom-reset" class="tool zoom" title="适应页面宽度" aria-label="适应页面宽度">100%</button>
           <button id="zoom-in" class="tool icon-only" title="放大" aria-label="放大"><span data-icon="plus"></span></button>
+        </div>
+        <div class="floating-controls display-controls" role="group" aria-label="阅读显示">
+          <button id="toggle-toolbar" class="tool icon-only" type="button" title="隐藏工具栏 (T)" aria-label="隐藏工具栏" aria-controls="tool-row" aria-expanded="true"><span data-icon="toolbar"></span></button>
+          <button id="toggle-fullscreen" class="tool icon-only" type="button" title="全屏阅读 (F)" aria-label="全屏阅读" aria-pressed="false"><span data-icon="expand"></span></button>
         </div>
       </div>
     </section>
