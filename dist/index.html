@@ -123,11 +123,12 @@
 
   <dialog id="export-dialog" class="package-dialog" aria-labelledby="export-title">
     <form id="export-form">
-      <div class="dialog-header"><div><h2 id="export-title">导出 Vellan 笔记包</h2><p id="export-summary" class="package-summary"></p></div><button type="button" class="tool icon-only" id="close-export" aria-label="关闭导出"><span data-icon="close"></span></button></div>
+      <div class="dialog-header"><div><h2 id="export-title">导出笔记</h2><p id="export-summary" class="package-summary"></p></div><button type="button" class="tool icon-only" id="close-export" aria-label="关闭导出"><span data-icon="close"></span></button></div>
       <p class="package-summary">笔记包会保存位置笔记、中性笔和马克笔笔迹。</p>
-      <label id="include-original-row" class="package-option"><input id="include-original" type="checkbox"><span><strong>同时包含原文件</strong><small>另一台设备可以直接打开文档和批注。</small></span></label>
+      <label id="include-original-row" class="package-option"><input id="include-original" type="checkbox"><span><strong>同时包含原文件</strong><small>适用于 .rdr 笔记包。</small></span></label>
+      <p class="package-summary">导出 PDF 会把手写批注和位置标记印在原页上，文字笔记列在页边。</p>
       <p id="export-error" class="package-summary" role="status"></p>
-      <div class="dialog-actions"><div class="dialog-spacer"></div><button type="submit" id="download-package" class="primary"><span data-icon="download"></span>下载 .rdr</button></div>
+      <div class="dialog-actions"><div class="dialog-spacer"></div><button type="button" id="download-pdf" class="secondary"><span data-icon="download"></span>导出 PDF</button><button type="submit" id="download-package" class="primary"><span data-icon="download"></span>下载 .rdr</button></div>
     </form>
   </dialog>
 

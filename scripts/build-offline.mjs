@@ -15,7 +15,7 @@ for (const directory of ['cmaps', 'standard_fonts', 'wasm']) {
   }
 }
 const modules = Object.fromEntries(await Promise.all(
-  ['library.js', 'note-package.js', 'reader.js', 'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs'].map(async (file) => [file, await encoded(file)]),
+  ['library.js', 'note-package.js', 'pdf-export.js', 'reader.js', 'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs'].map(async (file) => [file, await encoded(file)]),
 ));
 const bootstrap = `
 const binaries = ${JSON.stringify(entries)};
@@ -39,7 +39,8 @@ globalThis.yebianOfflinePdf = {
   module: moduleURLs['vendor/pdf.min.mjs'], worker: moduleURLs['vendor/pdf.worker.min.mjs'], BinaryDataFactory,
 };
 const code = source('reader.js').replace("'./library.js'", JSON.stringify(moduleURLs['library.js']))
-  .replace("'./note-package.js'", JSON.stringify(moduleURLs['note-package.js']));
+  .replace("'./note-package.js'", JSON.stringify(moduleURLs['note-package.js']))
+  .replace("'./pdf-export.js'", JSON.stringify(moduleURLs['pdf-export.js']));
 await import(asModule(code));
 `;
 const css = await text('style.css');

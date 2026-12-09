@@ -67,7 +67,9 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
   session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] }, (_details, callback) => callback({ cancel: true }));
   session.defaultSession.on('will-download', (_event, item) => {
-    item.setSaveDialogOptions({ title: '保存 Vellan 笔记包', filters: [{ name: 'Vellan 笔记包', extensions: ['rdr'] }] });
+    const pdf = item.getFilename().toLowerCase().endsWith('.pdf');
+    const type = pdf ? { name: '带批注的 PDF', extensions: ['pdf'] } : { name: 'Vellan 笔记包', extensions: ['rdr'] };
+    item.setSaveDialogOptions({ title: `保存${type.name}`, filters: [type] });
   });
   createWindow();
   app.on('activate', () => {

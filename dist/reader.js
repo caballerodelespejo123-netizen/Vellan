@@ -1,5 +1,6 @@
 import { createLibrary } from './library.js';
 import { decodeNotePackage, digest, encodeNotePackage, hex, isNotePackage, mergeNotePackage, newAnnotationId, packageDownloadName } from './note-package.js';
+import { exportAnnotatedPdf, paintTextPage } from './pdf-export.js';
 
 const $ = (id) => document.getElementById(id);
 const icons = {
@@ -1228,10 +1229,27 @@ function openExport() {
   exportDialog.showModal();
 }
 
+async function downloadFile(blob, filename) {
+  if (globalThis.yebianNativeSave) return globalThis.yebianNativeSave(blob, filename);
+  const link = element('a');
+  const url = URL.createObjectURL(blob);
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return true;
+}
+
+function setExportBusy(busy) {
+  $('download-package').disabled = busy;
+  $('download-pdf').disabled = busy;
+}
+
 $('export-form').addEventListener('submit', async (event) => {
   event.preventDefault();
-  const button = $('download-package');
-  button.disabled = true;
+  setExportBusy(true);
   $('export-error').textContent = '';
   const name = source.title.replace(/[/\\\x00-\x1f]/g, '_').slice(0, 512);
   try {
@@ -1240,27 +1258,70 @@ $('export-form').addEventListener('submit', async (event) => {
       page, pageUpdatedAt, ...annotations, original: $('include-original').checked ? source.file : null,
     });
     if (!exportDialog.open) return;
-    const filename = packageDownloadName(name);
-    if (globalThis.yebianNativeSave) {
-      if (!await globalThis.yebianNativeSave(blob, filename)) return;
-      exportDialog.close();
-      notify('笔记包已准备好，可用系统分享或保存。');
-      return;
-    }
-    const link = element('a');
-    const url = URL.createObjectURL(blob);
-    link.href = url;
-    link.download = filename;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    if (!await downloadFile(blob, packageDownloadName(name))) return;
     exportDialog.close();
     notify('笔记包已导出，可通过网盘、聊天或 U 盘传到其他设备。');
   } catch (error) {
     $('export-error').textContent = error.message || '无法生成笔记包，请重试。';
   } finally {
-    button.disabled = false;
+    setExportBusy(false);
+  }
+});
+
+async function getExportPage(documentSource, number) {
+  if (documentSource.kind === 'pdf') {
+    const pdfPage = await documentSource.pdf.getPage(number);
+    const original = pdfPage.getViewport({ scale: 1 });
+    return {
+      dimensions: original,
+      async paint(canvas, context, transform, signal) {
+        context.setTransform(1, 0, 0, 1, 0, 0);
+        const task = pdfPage.render({ canvas, viewport: original, transform: [transform.a, 0, 0, transform.d, 0, 0] });
+        const cancel = () => task.cancel();
+        signal.addEventListener('abort', cancel, { once: true });
+        try { await task.promise; } finally { signal.removeEventListener('abort', cancel); }
+      },
+    };
+  }
+  if (documentSource.kind === 'image') {
+    const dimensions = documentSource.dimensions;
+    const picture = new Image();
+    picture.src = documentSource.url;
+    await picture.decode();
+    return { dimensions, paint: (canvas, context) => context.drawImage(picture, 0, 0, dimensions.width, dimensions.height) };
+  }
+  const article = documentSource.kind === 'demo' ? renderSample(number) : renderTextPage(documentSource, number);
+  return { dimensions: paper, paint: (canvas, context) => paintTextPage(article, context) };
+}
+
+let pdfExport = null;
+exportDialog.addEventListener('close', () => {
+  if (!exportDialog.open) pdfExport?.abort();
+});
+$('download-pdf').addEventListener('click', async () => {
+  if (pdfExport || $('download-pdf').disabled) return;
+  if (gesture) releaseGesture();
+  const controller = new AbortController();
+  const documentSource = source;
+  const status = $('export-error');
+  pdfExport = controller;
+  setExportBusy(true);
+  try {
+    const file = await exportAnnotatedPdf({
+      source: documentSource, annotations, getPage: getExportPage, drawStroke,
+      signal: controller.signal,
+      onProgress: (done, count) => { status.textContent = `正在生成 PDF · 第 ${done} / ${count} 页`; },
+    });
+    if (controller.signal.aborted || !exportDialog.open) return;
+    const filename = packageDownloadName(documentSource.title.replace(/\.[^.]+$/, '')).slice(0, -4) + ' - 批注.pdf';
+    if (!await downloadFile(file, filename)) return;
+    exportDialog.close();
+    notify('带批注的 PDF 已导出。');
+  } catch {
+    if (!controller.signal.aborted) status.textContent = '无法导出 PDF，请确认原文件可正常打开后重试。';
+  } finally {
+    pdfExport = null;
+    setExportBusy(false);
   }
 });
 

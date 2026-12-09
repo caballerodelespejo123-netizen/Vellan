@@ -15,7 +15,7 @@ function base64(blob) {
   });
 }
 
-async function savePackage(blob, name) {
+async function saveExport(blob, name) {
   const folder = 'rdr-exports/' + Date.now() + '-' + Math.random().toString(36).slice(2, 12);
   const path = folder + '/' + name;
   const directory = Directory.Cache;
@@ -28,7 +28,8 @@ async function savePackage(blob, name) {
       else await Filesystem.appendFile(options);
     }
     const { uri } = await Filesystem.getUri({ path, directory });
-    await Share.share({ files: [uri], title: 'Vellan 笔记包', dialogTitle: '分享或保存 .rdr 文件' });
+    const pdf = blob.type === 'application/pdf';
+    await Share.share({ files: [uri], title: pdf ? '带批注的 PDF' : 'Vellan 笔记包', dialogTitle: pdf ? '分享或保存 PDF' : '分享或保存 .rdr 文件' });
     return true;
   } catch (error) {
     if (/cancel/i.test(error?.message ?? '')) return false;
@@ -38,5 +39,5 @@ async function savePackage(blob, name) {
 
 if (Capacitor.isNativePlatform()) {
   globalThis.yebianNativeSha256 = (input) => sha256(new Uint8Array(input));
-  globalThis.yebianNativeSave = savePackage;
+  globalThis.yebianNativeSave = saveExport;
 }
