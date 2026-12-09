@@ -12,7 +12,7 @@ export function isNotePackage(file) {
 }
 
 export function packageDownloadName(title) {
-  const safe = title.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 100).trim() || 'Vebian 笔记';
+  const safe = title.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 100).trim() || 'Vellan 笔记';
   return safe + '.rdr';
 }
 
@@ -56,7 +56,7 @@ function idValid(value) {
 }
 
 function invalid() {
-  return new Error('这不是有效的 Vebian 笔记包，或文件内容已经损坏。');
+  return new Error('这不是有效的 Vellan 笔记包，或文件内容已经损坏。');
 }
 
 function parsePoint(point) {
@@ -130,7 +130,7 @@ export async function decodeNotePackage(file) {
   const header = new Uint8Array(await file.slice(0, headerSize).arrayBuffer());
   if (!magic.every((byte, index) => header[index] === byte)) throw invalid();
   const view = new DataView(header.buffer);
-  if (view.getUint16(magic.length) !== version) throw new Error('此笔记包版本不受支持，请使用相同或更新的 Vebian。');
+  if (view.getUint16(magic.length) !== version) throw new Error('此笔记包版本不受支持，请使用相同或更新的 Vellan。');
   const length = view.getUint32(magic.length + 2);
   const end = headerSize + length;
   if (!length || length > maxManifest || end > file.size) throw invalid();

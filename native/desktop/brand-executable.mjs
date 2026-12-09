@@ -14,10 +14,10 @@ for (const { id, lang } of resources.entries.filter(entry => entry.type === 14))
 for (const version of Resource.VersionInfo.fromEntries(resources.entries)) {
   for (const language of version.getAllLanguagesForStringValues()) {
     version.setStringValues(language, {
-      FileDescription: 'Vebian',
-      ProductName: 'Vebian',
-      InternalName: 'Vebian',
-      OriginalFilename: 'Vebian.exe',
+      FileDescription: 'Vellan',
+      ProductName: 'Vellan',
+      InternalName: 'Vellan',
+      OriginalFilename: 'Vellan.exe',
     });
   }
   version.outputToResourceEntries(resources.entries);

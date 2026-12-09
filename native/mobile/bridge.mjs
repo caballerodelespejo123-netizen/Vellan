@@ -28,7 +28,7 @@ async function savePackage(blob, name) {
       else await Filesystem.appendFile(options);
     }
     const { uri } = await Filesystem.getUri({ path, directory });
-    await Share.share({ files: [uri], title: 'Vebian 笔记包', dialogTitle: '分享或保存 .rdr 文件' });
+    await Share.share({ files: [uri], title: 'Vellan 笔记包', dialogTitle: '分享或保存 .rdr 文件' });
     return true;
   } catch (error) {
     if (/cancel/i.test(error?.message ?? '')) return false;

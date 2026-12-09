@@ -1,4 +1,4 @@
-# Vebian 客户端
+# Vellan 客户端
 
 三个平台共用上一级 `dist/` 的阅读器代码和 `.rdr` 格式。应用内选择本地 PDF、图片、TXT、Markdown 或笔记包。将原文件一并导出后，另一台设备只需要对应笔记包。
 
@@ -8,10 +8,10 @@
 
 ```sh
 npm ci
-npm run build:windows -- /path/to/electron-win32-x64.zip /path/to/Vebian-Windows11-x64.zip
+npm run build:windows -- /path/to/electron-win32-x64.zip /path/to/Vellan-Windows11-x64.zip
 ```
 
-解压发行包后，启动 `Vebian.exe`。整个解压目录内的文件需要放在一起。
+解压发行包后，启动 `Vellan.exe`。整个解压目录内的文件需要放在一起。
 
 ## Android
 

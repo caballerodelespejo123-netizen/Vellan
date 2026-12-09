@@ -42,7 +42,7 @@ let window;
 function createWindow() {
   window = new BrowserWindow({
     width: 1320, height: 880, minWidth: 440, minHeight: 520,
-    title: 'Vebian',
+    title: 'Vellan',
     backgroundColor: '#eff1ee',
     icon: path.join(__dirname, 'icon.png'),
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
@@ -60,14 +60,14 @@ if (process.platform === 'win32') {
   mkdirSync(profile, { recursive: true });
   app.setPath('userData', profile);
 }
-app.setName('Vebian');
+app.setName('Vellan');
 app.whenReady().then(() => {
   protocol.handle('yebian', serveReader);
   Menu.setApplicationMenu(null);
   session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
   session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] }, (_details, callback) => callback({ cancel: true }));
   session.defaultSession.on('will-download', (_event, item) => {
-    item.setSaveDialogOptions({ title: '保存 Vebian 笔记包', filters: [{ name: 'Vebian 笔记包', extensions: ['rdr'] }] });
+    item.setSaveDialogOptions({ title: '保存 Vellan 笔记包', filters: [{ name: 'Vellan 笔记包', extensions: ['rdr'] }] });
   });
   createWindow();
   app.on('activate', () => {

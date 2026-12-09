@@ -2,7 +2,7 @@
   "name": "yebian-reader-native",
   "version": "1.0.0",
   "private": true,
-  "description": "Vebian 的 Windows、Android 和 iOS 版本",
+  "description": "Vellan 的 Windows、Android 和 iOS 版本",
   "main": "desktop/main.cjs",
   "scripts": {
     "prepare:mobile": "node mobile/prepare.mjs",

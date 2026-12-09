@@ -497,7 +497,7 @@ function renderSample() {
   const content = chapters[page - 1];
   const article = element('article', 'article scaled-page');
   article.innerHTML = `
-    <div class="article-kicker"><span>Vebian · 阅读随笔</span><span>${String(page).padStart(2, '0')} / 02</span></div>
+    <div class="article-kicker"><span>Vellan · 阅读随笔</span><span>${String(page).padStart(2, '0')} / 02</span></div>
     <h1>${content.heading}</h1>
     <p class="article-dek">${content.subtitle}</p>
     <h2>${content.section}</h2>
@@ -873,7 +873,7 @@ function previewImportedNotes(document) {
 async function importNoteFile(file) {
   const request = ++openRevision;
   if (openingTask) void openingTask.destroy().catch(() => {});
-  notify('正在读取 Vebian 笔记包…', 18000);
+  notify('正在读取 Vellan 笔记包…', 18000);
   let decoded;
   try {
     decoded = await decodeNotePackage(file);
