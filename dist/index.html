@@ -16,7 +16,7 @@
       <span id="save-status" class="save-status" role="status"><span data-icon="shield"></span><span>仅保存在本机</span></span>
       <button id="open-library" class="secondary header-library" aria-label="资料库" title="资料库"><span data-icon="library"></span><span>资料库</span></button>
       <button id="open-file" class="primary"><span data-icon="upload"></span>打开文件</button>
-      <input id="file-input" type="file" accept=".pdf,.txt,.md,.markdown,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.svg,image/*,application/pdf,text/plain,text/markdown" hidden>
+      <input id="file-input" type="file" accept=".pdf,.txt,.md,.markdown,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.svg,.yebian,image/*,application/pdf,text/plain,text/markdown" hidden>
     </div>
   </header>
 
@@ -69,16 +69,21 @@
     <aside class="notes-sidebar" id="notes-panel" aria-label="笔记列表">
       <div class="side-top notes-top"><span data-icon="message"></span><h2>页边笔记</h2><span class="side-count" id="note-count">0</span></div>
       <button id="add-note" class="add-note"><span data-icon="plus"></span>添加位置笔记</button>
+      <div class="note-transfer">
+        <button id="import-notes" type="button" class="secondary"><span data-icon="upload"></span>导入笔记</button>
+        <button id="export-notes" type="button" class="secondary"><span data-icon="download"></span>导出笔记</button>
+        <input id="notes-input" type="file" accept=".yebian" hidden>
+      </div>
       <div id="note-list" class="note-list"></div>
     </aside>
   </main>
 
   <div id="toast" class="toast" role="status" hidden></div>
-  <div id="drop-cover" class="drop-cover" hidden><div><span data-icon="upload"></span><strong>松开以打开文件</strong><span>PDF、TXT、Markdown、常见图片</span></div></div>
+  <div id="drop-cover" class="drop-cover" hidden><div><span data-icon="upload"></span><strong>松开以打开文件</strong><span>PDF、TXT、Markdown、常见图片、页边笔记包</span></div></div>
 
   <dialog id="library-dialog" class="library-dialog" aria-labelledby="library-title">
     <div class="dialog-header library-header">
-      <div><h2 id="library-title">资料库</h2><p>打开过的文件保存在当前浏览器。</p></div>
+      <div><h2 id="library-title">资料库</h2><p>文件和导入的笔记保存在当前浏览器。</p></div>
       <button type="button" id="close-library" class="tool icon-only" aria-label="关闭资料库"><span data-icon="close"></span></button>
     </div>
     <div class="library-tools">
@@ -94,6 +99,22 @@
     </form>
     <p id="library-status" class="library-status" role="status"></p>
     <ul id="library-files" class="library-files"></ul>
+  </dialog>
+
+  <dialog id="export-dialog" class="package-dialog" aria-labelledby="export-title">
+    <form id="export-form">
+      <div class="dialog-header"><div><h2 id="export-title">导出页边笔记包</h2><p id="export-summary" class="package-summary"></p></div><button type="button" class="tool icon-only" id="close-export" aria-label="关闭导出"><span data-icon="close"></span></button></div>
+      <label id="include-original-row" class="package-option"><input id="include-original" type="checkbox"><span><strong>同时包含原文件</strong><small>另一台设备可以直接打开文档和批注。</small></span></label>
+      <p id="export-error" class="package-summary" role="status"></p>
+      <div class="dialog-actions"><div class="dialog-spacer"></div><button type="submit" id="download-package" class="primary"><span data-icon="download"></span>下载 .yebian</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="import-preview" class="package-dialog" aria-labelledby="preview-title">
+    <div class="dialog-header"><div><h2 id="preview-title">页边笔记</h2><p id="preview-summary" class="package-summary"></p></div><button type="button" class="tool icon-only" id="close-preview" aria-label="关闭笔记预览"><span data-icon="close"></span></button></div>
+    <ol id="preview-notes" class="package-preview-list"></ol>
+    <p class="package-summary">打开同一份原文件，即可把笔记和手写批注恢复到页面上。</p>
+    <div class="dialog-actions"><div class="dialog-spacer"></div><button type="button" class="primary" id="choose-original">选择原文件</button></div>
   </dialog>
 
   <dialog id="note-dialog">

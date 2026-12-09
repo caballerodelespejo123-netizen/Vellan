@@ -114,6 +114,9 @@ svg { display: block; width: 19px; height: 19px; flex-shrink: 0; }
 .zoom { min-width: 56px; font-variant-numeric: tabular-nums; }
 .add-note { margin: 2px 16px 12px; border: 1px solid #cddfd2; border-radius: 8px; color: var(--green-deep); background: #eaf3eb; font-size: .875rem; font-weight: 620; min-height: 40px; display: flex; align-items: center; justify-content: center; gap: 6px; }
 .add-note:hover { background: #dfefdf; }
+.note-transfer { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; padding: 0 16px 12px; }
+.note-transfer button { padding: 0 6px; gap: 5px; }
+.note-transfer svg { width: 16px; height: 16px; }
 .note-list { padding: 0 16px 16px; display: flex; flex-direction: column; gap: 9px; overflow: auto; }
 .note-item { border: 1px solid var(--faint); background: #fff; border-radius: 9px; padding: 12px; text-align: left; color: var(--ink); }
 .note-item:hover { border-color: #aecaaf; }
@@ -134,6 +137,16 @@ dialog::backdrop { background: #142A214d; }
 .dialog-header h2 { margin: 8px 0 14px; font-size: 1.2rem; }
 dialog textarea { width: 100%; min-height: 140px; border: 1px solid #cbd8cc; border-radius: 8px; color: var(--ink); padding: 10px; line-height: 1.5; resize: vertical; }
 .dialog-actions { margin-top: 13px; align-items: center; }
+.package-dialog { max-height: min(680px, calc(100dvh - 28px)); overflow: auto; }
+.package-dialog h2 { overflow-wrap: anywhere; margin-bottom: 7px; }
+.package-summary { color: var(--muted); font-size: .875rem; line-height: 1.55; margin: 0 0 12px; overflow-wrap: anywhere; }
+.package-summary:empty { display: none; }
+.package-option { display: flex; align-items: start; gap: 9px; padding: 11px; margin: 3px 0 12px; border: 1px solid var(--faint); border-radius: 8px; font-size: .875rem; cursor: pointer; }
+.package-option input { accent-color: var(--green); width: 16px; height: 16px; }
+.package-option small { display: block; color: var(--muted); font-size: .8125rem; margin-top: 4px; }
+.package-preview-list { display: grid; gap: 8px; margin: 4px 0 12px; padding: 0; list-style: none; }
+.package-note { border: 1px solid var(--faint); border-radius: 8px; padding: 10px; }
+.package-note p { margin: 6px 0 0; font-size: .875rem; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .library-dialog { width: min(650px, calc(100% - 28px)); max-height: min(720px, calc(100dvh - 28px)); overflow: auto; }
 .library-header h2 { margin: 0 0 4px; }
 .library-header p { margin: 0; color: var(--muted); font-size: .875rem; }

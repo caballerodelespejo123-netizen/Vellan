@@ -1,10 +1,12 @@
 import { createLibrary } from './library.js';
+import { decodeNotePackage, encodeNotePackage, isNotePackage, mergeNotePackage, packageDownloadName } from './note-package.js';
 
 const $ = (id) => document.getElementById(id);
 const icons = {
   book: '<path d="M4 19V5a2 2 0 0 1 2-2h13v17H6a2 2 0 0 1 0-4h13M9 7h6m-6 4h4"/>',
   file: '<path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10Zm0 0v7h7M8 14h8m-8 3h5"/>',
   upload: '<path d="M12 16V4m-4 4 4-4 4 4M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>',
+  download: '<path d="M12 4v12m-4-4 4 4 4-4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
   shield: '<path d="M12 22s7-3.5 7-10V5l-7-3-7 3v7c0 6.5 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/>',
   lock: '<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v2"/>',
   layers: '<rect x="4" y="3" width="13" height="16" rx="2"/><path d="M8 22h11a2 2 0 0 0 2-2V8M8 8h5m-5 4h5"/>',
@@ -57,6 +59,7 @@ const demoNotes = [
 let source = demo;
 let annotations = { strokes: [], notes: demoNotes };
 let page = 1;
+let pageUpdatedAt = 0;
 let mediaSize = paper;
 let scale = 1;
 let manualZoom = null;
@@ -80,6 +83,8 @@ const viewport = $('viewport');
 const ink = $('ink');
 const inkContext = ink.getContext('2d');
 const noteDialog = $('note-dialog');
+const exportDialog = $('export-dialog');
+const importPreview = $('import-preview');
 const tones = {
   pen: [['#254b3a', '墨绿'], ['#20242b', '黑色'], ['#345fbb', '蓝色'], ['#ac4244', '红色']],
   marker: [['#ecc744', '黄色'], ['#73c998', '绿色'], ['#ec90a7', '粉色'], ['#78b6ea', '蓝色']],
@@ -93,7 +98,7 @@ try {
 } catch {
   // A session can still use pressure when browser storage is unavailable.
 }
-const storageKey = () => `yebian:annotations:v1:${source.id}`;
+const storageKey = (id = source.id) => `yebian:annotations:v1:${id}`;
 const clamp = (number, low, high) => Math.max(low, Math.min(high, number));
 
 function element(tag, className, value) {
@@ -110,14 +115,21 @@ function notify(message, duration = 3200) {
   notifyTimer = setTimeout(() => { $('toast').hidden = true; }, duration);
 }
 
+function readAnnotations(id) {
+  const data = JSON.parse(localStorage.getItem(storageKey(id)));
+  return Array.isArray(data?.strokes) && Array.isArray(data.notes) ? data : null;
+}
+
 function restore() {
   annotations = { strokes: [], notes: source.kind === 'demo' ? demoNotes : [] };
   page = 1;
+  pageUpdatedAt = 0;
   try {
-    const data = JSON.parse(localStorage.getItem(storageKey()));
-    if (!Array.isArray(data?.strokes) || !Array.isArray(data.notes)) return;
+    const data = readAnnotations(source.id);
+    if (!data) return;
     annotations = { strokes: data.strokes, notes: data.notes };
     page = clamp(Number(data.page) || 1, 1, source.count);
+    pageUpdatedAt = data.pageUpdatedAt || 0;
   } catch {
     notify('浏览器无法读取已保存的批注。');
   }
@@ -125,7 +137,7 @@ function restore() {
 
 function save() {
   try {
-    localStorage.setItem(storageKey(), JSON.stringify({ ...annotations, page }));
+    localStorage.setItem(storageKey(), JSON.stringify({ ...annotations, page, pageUpdatedAt }));
     $('save-status').lastElementChild.textContent = '仅保存在本机';
   } catch {
     $('save-status').lastElementChild.textContent = '保存失败';
@@ -380,7 +392,7 @@ ink.addEventListener('pointerdown', (event) => {
   else {
     const brush = brushes[mode];
     gesture.stroke = {
-      page, mode, color: tones[mode][brush.color][0],
+      id: crypto.randomUUID(), page, mode, color: tones[mode][brush.color][0],
       width: brush.width / sheet.clientWidth, points: [strokePoint(event, gesture.pressureEnabled)],
     };
     drawInk();
@@ -702,6 +714,7 @@ async function goTo(number, { reveal } = {}) {
   const next = clamp(Math.trunc(number || page), 1, source.count);
   if (next !== page) {
     page = next;
+    pageUpdatedAt = Date.now();
     save();
     await showPage();
   } else updateNavigation();
@@ -722,21 +735,28 @@ function zoomBy(multiplier) {
 }
 
 async function loadPdf(data, request) {
+  const offline = globalThis.yebianOfflinePdf;
+  const vendor = offline ? null : new URL('./vendor/', import.meta.url);
   if (!pdfModule) {
-    const vendor = new URL('./vendor/', import.meta.url);
-    pdfModule = import('./vendor/pdf.min.mjs').then((library) => {
-      library.GlobalWorkerOptions.workerSrc = new URL('pdf.worker.min.mjs', vendor).href;
+    pdfModule = (offline ? import(offline.module) : import('./vendor/pdf.min.mjs')).then((library) => {
+      library.GlobalWorkerOptions.workerSrc = offline?.worker ?? new URL('pdf.worker.min.mjs', vendor).href;
       return library;
     }).catch((error) => { pdfModule = null; throw error; });
   }
   const library = await pdfModule;
   if (request !== openRevision) return null;
-  const vendor = new URL('./vendor/', import.meta.url);
-  const task = library.getDocument({
-    data, cMapUrl: new URL('cmaps/', vendor).href, cMapPacked: true,
+  const builtInPdfAssets = offline ? {
+    useWorkerFetch: false,
+    BinaryDataFactory: offline.BinaryDataFactory,
+    cMapUrl: 'cmaps/', standardFontDataUrl: 'standard_fonts/', wasmUrl: 'wasm/',
+  } : {
+    cMapUrl: new URL('cmaps/', vendor).href,
     standardFontDataUrl: new URL('standard_fonts/', vendor).href,
     wasmUrl: new URL('wasm/', vendor).href,
     iccUrl: new URL('iccs/', vendor).href,
+  };
+  const task = library.getDocument({
+    data, cMapPacked: true, ...builtInPdfAssets,
   });
   openingTask = task;
   try {
@@ -748,6 +768,10 @@ async function loadPdf(data, request) {
 
 async function openFile(file, storedRecord) {
   if (!file) return;
+  if (!storedRecord && isNotePackage(file)) {
+    await importNoteFile(file);
+    return;
+  }
   const request = ++openRevision;
   if (openingTask) void openingTask.destroy().catch(() => {});
   const ext = file.name.split('.').pop().toLowerCase();
@@ -755,7 +779,7 @@ async function openFile(file, storedRecord) {
   const isText = ['txt', 'md', 'markdown'].includes(ext) || file.type === 'text/plain';
   const isImage = file.type.startsWith('image/') || ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif', 'svg'].includes(ext);
   if (!isPdf && !isText && !isImage) {
-    notify('支持 PDF、TXT、Markdown 和常见图片格式。');
+    notify('支持 PDF、TXT、Markdown、常见图片及 .yebian 笔记包。');
     return;
   }
   notify('正在打开文件…', 18000);
@@ -797,7 +821,7 @@ async function openFile(file, storedRecord) {
     if (gesture) releaseGesture();
     if (source.url) URL.revokeObjectURL(source.url);
     if (source.pdf) void source.pdf.loadingTask.destroy().catch(() => {});
-    source = { ...next, id, title: file.name };
+    source = { ...next, id, title: file.name, file };
     manualZoom = null;
     undoStack = [];
     redoStack = [];
@@ -811,13 +835,146 @@ async function openFile(file, storedRecord) {
     $('toast').hidden = true;
     void library.remember(file, id, next.label);
     await showPage();
+    return true;
   } catch (error) {
     if (request !== openRevision) return;
     notify(error?.name === 'PasswordException' ? '暂不支持打开需要密码的 PDF。' : '无法打开文件，请确认文件完整且格式受支持。', 5000);
   }
 }
 
-const library = createLibrary({ openFile, notify, icon });
+const library = createLibrary({ openFile, openNotes: previewImportedNotes, notify, icon });
+
+function describeNotes(data) {
+  return `${data.notes.length} 条笔记 · ${data.strokes.length} 条笔迹 · 读到第 ${data.page} 页`;
+}
+
+function previewImportedNotes(document) {
+  try {
+    const data = readAnnotations(document.id);
+    if (!data) {
+      notify('此资料的本机笔记已不可用，可以重新导入笔记包。');
+      return;
+    }
+    closeMobilePanels();
+    $('preview-title').textContent = document.name;
+    $('preview-summary').textContent = describeNotes(data);
+    const list = $('preview-notes');
+    list.replaceChildren();
+    for (const note of data.notes) {
+      const item = element('li', 'package-note');
+      item.append(element('span', 'note-location', `第 ${note.page} 页`), element('p', '', note.text));
+      list.append(item);
+    }
+    importPreview.showModal();
+  } catch {
+    notify('浏览器无法读取这份笔记，请重新导入笔记包。');
+  }
+}
+
+async function importNoteFile(file) {
+  const request = ++openRevision;
+  if (openingTask) void openingTask.destroy().catch(() => {});
+  notify('正在读取页边笔记包…', 18000);
+  let decoded;
+  try {
+    decoded = await decodeNotePackage(file);
+  } catch (error) {
+    if (request === openRevision) notify(error.message, 5000);
+    return;
+  }
+  if (request !== openRevision) return;
+  const { document, original } = decoded;
+  const active = source.id === document.id;
+  if (gesture) releaseGesture();
+  try {
+    const previous = active ? { ...annotations, page, pageUpdatedAt } : readAnnotations(document.id);
+    const merged = mergeNotePackage(previous, decoded);
+    localStorage.setItem(storageKey(document.id), JSON.stringify(merged));
+    if (active) {
+      restore();
+      undoStack = [];
+      redoStack = [];
+      await showPage();
+      if (request === openRevision) notify('笔记包已导入。');
+      return;
+    }
+  } catch {
+    notify('浏览器无法保存这份笔记，可能是本机存储空间不足。', 5000);
+    return;
+  }
+  if (original) {
+    if (await openFile(original, { id: document.id })) notify('原文件和笔记已导入。');
+    return;
+  }
+  let savedFile;
+  try {
+    savedFile = (await library.find(document.id))?.file;
+    if (!savedFile && document.id !== demo.id) await library.rememberNotes(document);
+  } catch {
+    if (request === openRevision) notify('笔记已保存，但无法在资料库创建入口，仍可打开同一份文件恢复笔记。', 5000);
+    if (request === openRevision) previewImportedNotes(document);
+    return;
+  }
+  if (request !== openRevision) return;
+  if (savedFile) {
+    if (await openFile(savedFile, { id: document.id })) notify('笔记包已导入。');
+  } else {
+    $('toast').hidden = true;
+    previewImportedNotes(document);
+  }
+}
+
+function openExport() {
+  if (gesture) releaseGesture();
+  $('export-summary').textContent = `${source.title} · ${describeNotes({ ...annotations, page })}`;
+  $('include-original-row').hidden = !source.file;
+  $('include-original').checked = false;
+  $('export-error').textContent = '';
+  exportDialog.showModal();
+}
+
+$('export-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const button = $('download-package');
+  button.disabled = true;
+  $('export-error').textContent = '';
+  const name = source.title.replace(/[/\\\x00-\x1f]/g, '_').slice(0, 512);
+  try {
+    const blob = await encodeNotePackage({
+      document: { id: source.id, name, mime: source.file?.type ?? '', label: source.label, pages: source.count },
+      page, pageUpdatedAt, ...annotations, original: $('include-original').checked ? source.file : null,
+    });
+    if (!exportDialog.open) return;
+    const link = element('a');
+    const url = URL.createObjectURL(blob);
+    link.href = url;
+    link.download = packageDownloadName(name);
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    exportDialog.close();
+    notify('笔记包已导出，可通过网盘、聊天或 U 盘传到其他设备。');
+  } catch (error) {
+    $('export-error').textContent = error.message || '无法生成笔记包，请重试。';
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$('export-notes').addEventListener('click', openExport);
+$('close-export').addEventListener('click', () => exportDialog.close());
+$('close-preview').addEventListener('click', () => importPreview.close());
+$('choose-original').addEventListener('click', () => {
+  importPreview.close();
+  $('file-input').click();
+});
+$('import-notes').addEventListener('click', () => $('notes-input').click());
+$('notes-input').addEventListener('change', (event) => {
+  const [file] = event.target.files;
+  event.target.value = '';
+  if (file) void importNoteFile(file);
+});
 
 function closeMobilePanels() {
   for (const [button, panel] of [['toggle-pages', 'pages-panel'], ['toggle-notes', 'notes-panel']]) {
@@ -873,11 +1030,11 @@ window.addEventListener('drop', (event) => {
   event.preventDefault();
   dragDepth = 0;
   $('drop-cover').hidden = true;
-  if (!noteDialog.open && !library.isOpen) void openFile(event.dataTransfer.files[0]);
+  if (!noteDialog.open && !library.isOpen && !exportDialog.open && !importPreview.open) void openFile(event.dataTransfer.files[0]);
 });
 
 document.addEventListener('keydown', (event) => {
-  if (noteDialog.open || library.isOpen || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName) || event.target.isContentEditable) return;
+  if (noteDialog.open || library.isOpen || exportDialog.open || importPreview.open || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName) || event.target.isContentEditable) return;
   const key = event.key.toLowerCase();
   if ((event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y')) {
     event.preventDefault();

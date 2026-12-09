@@ -71,7 +71,7 @@ function make(tag, className, text) {
   return node;
 }
 
-export function createLibrary({ openFile, notify, icon }) {
+export function createLibrary({ openFile, openNotes, notify, icon }) {
   const dialog = document.getElementById('library-dialog');
   const filter = document.getElementById('library-filter');
   const filesList = document.getElementById('library-files');
@@ -100,11 +100,12 @@ export function createLibrary({ openFile, notify, icon }) {
     const text = make('span', 'library-file-text');
     const name = make('span', 'library-filename', record.name);
     const time = new Date(record.lastOpened).toLocaleDateString('zh-CN', { year: 'numeric', month: 'numeric', day: 'numeric' });
-    text.append(name, make('span', 'library-file-meta', `${record.label} · ${time}`));
+    text.append(name, make('span', 'library-file-meta', `${record.file ? record.label : '仅笔记'} · ${time}`));
     open.append(fileIcon, text);
     open.addEventListener('click', () => {
       dialog.close();
-      void openFile(record.file, record);
+      if (record.file) void openFile(record.file, record);
+      else openNotes(record.noteDocument);
     });
 
     const category = make('select', 'width-select library-category');
@@ -220,6 +221,17 @@ export function createLibrary({ openFile, notify, icon }) {
       } catch {
         notify('文件已打开，浏览器存储不可用或已满，未能加入资料库。', 5000);
       }
+    },
+    async find(id) {
+      const database = await getDatabase();
+      return requestResult(database.transaction('files', 'readonly').objectStore('files').get(id));
+    },
+    async rememberNotes(document) {
+      await updateFile(document.id, (current) => ({
+        ...current, id: document.id, name: current?.name ?? document.name,
+        label: current?.label ?? document.label, noteDocument: document,
+        category: current?.category ?? uncategorized, lastOpened: Date.now(),
+      }));
     },
     get isOpen() { return dialog.open; },
   };
