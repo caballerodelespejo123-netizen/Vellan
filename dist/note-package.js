@@ -8,12 +8,12 @@ const decoder = new TextDecoder('utf-8', { fatal: true });
 const labels = new Set(['PDF', 'MD', 'TXT', '图片', '示例']);
 
 export function isNotePackage(file) {
-  return /\.yebian$/i.test(file.name);
+  return /\.(rdr|yebian)$/i.test(file.name);
 }
 
 export function packageDownloadName(title) {
   const safe = title.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 100).trim() || '页边笔记';
-  return safe + '.yebian';
+  return safe + '.rdr';
 }
 
 function digest(bytes) {

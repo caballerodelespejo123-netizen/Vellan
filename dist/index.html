@@ -16,7 +16,7 @@
       <span id="save-status" class="save-status" role="status"><span data-icon="shield"></span><span>仅保存在本机</span></span>
       <button id="open-library" class="secondary header-library" aria-label="资料库" title="资料库"><span data-icon="library"></span><span>资料库</span></button>
       <button id="open-file" class="primary"><span data-icon="upload"></span>打开文件</button>
-      <input id="file-input" type="file" accept=".pdf,.txt,.md,.markdown,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.svg,.yebian,image/*,application/pdf,text/plain,text/markdown" hidden>
+      <input id="file-input" type="file" accept=".pdf,.txt,.md,.markdown,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.svg,.rdr,.yebian,image/*,application/pdf,text/plain,text/markdown" hidden>
     </div>
   </header>
 
@@ -72,7 +72,7 @@
       <div class="note-transfer">
         <button id="import-notes" type="button" class="secondary"><span data-icon="upload"></span>导入笔记</button>
         <button id="export-notes" type="button" class="secondary"><span data-icon="download"></span>导出笔记</button>
-        <input id="notes-input" type="file" accept=".yebian" hidden>
+        <input id="notes-input" type="file" accept=".rdr,.yebian" hidden>
       </div>
       <div id="note-list" class="note-list"></div>
     </aside>
@@ -106,7 +106,7 @@
       <div class="dialog-header"><div><h2 id="export-title">导出页边笔记包</h2><p id="export-summary" class="package-summary"></p></div><button type="button" class="tool icon-only" id="close-export" aria-label="关闭导出"><span data-icon="close"></span></button></div>
       <label id="include-original-row" class="package-option"><input id="include-original" type="checkbox"><span><strong>同时包含原文件</strong><small>另一台设备可以直接打开文档和批注。</small></span></label>
       <p id="export-error" class="package-summary" role="status"></p>
-      <div class="dialog-actions"><div class="dialog-spacer"></div><button type="submit" id="download-package" class="primary"><span data-icon="download"></span>下载 .yebian</button></div>
+      <div class="dialog-actions"><div class="dialog-spacer"></div><button type="submit" id="download-package" class="primary"><span data-icon="download"></span>下载 .rdr</button></div>
     </form>
   </dialog>
 

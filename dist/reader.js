@@ -779,7 +779,7 @@ async function openFile(file, storedRecord) {
   const isText = ['txt', 'md', 'markdown'].includes(ext) || file.type === 'text/plain';
   const isImage = file.type.startsWith('image/') || ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif', 'svg'].includes(ext);
   if (!isPdf && !isText && !isImage) {
-    notify('支持 PDF、TXT、Markdown、常见图片及 .yebian 笔记包。');
+    notify('支持 PDF、TXT、Markdown、常见图片及 .rdr 笔记包。');
     return;
   }
   notify('正在打开文件…', 18000);
