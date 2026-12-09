@@ -97,17 +97,15 @@ svg { display: block; width: 19px; height: 19px; flex-shrink: 0; }
 .pin { display: grid; place-items: center; position: absolute; min-width: 26px; height: 26px; padding: 0 5px; transform: translate(-50%, -50%); pointer-events: auto; border: 2px solid #fff; border-radius: 50% 50% 50% 12%; background: var(--green); color: #fff; box-shadow: 0 2px 7px #183c3d45; font: 670 .75rem system-ui, sans-serif; }
 .pin:focus-visible, .pin:hover { background: #123d2a; }
 .scaled-page { position: absolute; top: 0; left: 0; transform-origin: top left; width: 794px; height: 1123px; }
-.article-kicker { font-size: 15px; font-weight: 600; color: #53705e; letter-spacing: .1em; border-top: 1px solid #a6b29c; padding-top: 16px; display: flex; justify-content: space-between; }
+.article { padding: 71px 77px; background: #fffef9; }
+.article-kicker { font-size: 16px; font-weight: 680; color: #39654d; letter-spacing: .16em; border-top: 1px solid #98ab9b; padding-top: 20px; display: flex; justify-content: space-between; }
 .article-kicker span:last-child { color: #53675b; letter-spacing: .06em; }
-.poem { background: #fffdf6; padding: 78px 84px; }
-.poem h1 { font: 600 42px/1.25 "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", serif; color: #273c30; margin: 42px 0 8px; letter-spacing: .045em; }
-.poem-subtitle { font: italic 23px/1.35 Baskerville, "Iowan Old Style", Georgia, serif; color: #557760; margin: 0 0 38px; }
-.poem-subtitle::after { content: ''; display: block; width: 56px; height: 1px; margin-top: 19px; background: #a6915d; }
-.poem-pair { margin: 0 0 16px; }
-.poem-pair.stanza { margin-top: 30px; }
-.poem-pair.couplet { padding-inline-start: 28px; }
-.poem-original { color: #253a2f; font: 24px/1.28 Baskerville, "Iowan Old Style", Georgia, serif; margin: 0 0 4px; }
-.poem-translation { color: #496054; font: 23px/1.4 "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", serif; margin: 0; letter-spacing: .025em; }
+.article h1 { font: 770 69px/1.31 "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", serif; margin: 63px 0 27px; letter-spacing: -.035em; color: #172c20; }
+.article-dek { color: #4d6557; font-size: 23px; letter-spacing: .035em; line-height: 1.7; margin: 0 0 51px; }
+.article h2 { font: 700 27px/1.4 "Songti SC", "Noto Serif CJK SC", serif; color: #203e2f; margin: 0 0 13px; }
+.article p:not(.article-dek) { font: 19px/1.95 "Songti SC", "Noto Serif CJK SC", serif; margin: 0 0 21px; }
+.article mark { background: linear-gradient(transparent 49%, #f3d7689a 49%, #f3d7689a 92%, transparent 92%); color: inherit; }
+.article-quote { margin: 35px 0 0; padding: 10px 0 10px 22px; border-left: 3px solid #709580; color: #2d6248; font: 680 24px/1.55 "Songti SC", "Noto Serif CJK SC", serif; }
 .text-page { padding: 64px 68px; font: 18px/30px "Noto Sans CJK SC", sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; }
 .text-line { min-height: 30px; }
 .text-line.heading { font-weight: 750; color: var(--green-deep); }

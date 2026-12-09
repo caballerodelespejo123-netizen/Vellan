@@ -31,26 +31,28 @@ function icon(name) {
 document.querySelectorAll('[data-icon]').forEach((element) => { element.innerHTML = icon(element.dataset.icon); });
 
 const paper = { width: 794, height: 1123 };
-const demo = { id: 'demo-sonnet-18-v1', kind: 'demo', title: '十四行诗第 18 首', label: '示例', count: 2 };
-const verses = [
-  ['Shall I compare thee to a summer’s day?', '我能把你比作夏日吗？'],
-  ['Thou art more lovely and more temperate:', '你比夏日更可爱，也更温和。'],
-  ['Rough winds do shake the darling buds of May,', '狂风摇撼五月娇嫩的花蕾，'],
-  ['And summer’s lease hath all too short a date;', '夏日的租期又总是太短。'],
-  ['Sometime too hot the eye of heaven shines,', '天空的眼睛有时照得太烈，'],
-  ['And often is his gold complexion dimmed;', '它那金色的面容也常常黯淡。'],
-  ['And every fair from fair sometime declines,', '一切美好的事物终会褪色，'],
-  ['By chance or nature’s changing course untrimmed;', '或因偶然，或因自然的流转。'],
-  ['But thy eternal summer shall not fade,', '但你永恒的夏天不会消逝，'],
-  ['Nor lose possession of that fair thou ow’st;', '也不会失去你所拥有的美。'],
-  ['Nor shall Death brag thou wander’st in his shade,', '死神也不能夸口说你徘徊在他的阴影里，'],
-  ['When in eternal lines to time thou grow’st:', '因为你将在不朽的诗行里与时光同长。'],
-  ['So long as men can breathe or eyes can see,', '只要人还能呼吸，眼睛还能看见，'],
-  ['So long lives this, and this gives life to thee.', '这首诗就会活着，也让你长存。'],
+const demo = { id: 'demo-v1', kind: 'demo', title: '阅读随笔', label: '示例', count: 2 };
+const chapters = [
+  {
+    heading: '阅读是一场<br>缓慢的对话',
+    subtitle: '在文字之外，给自己的想法留一点位置。',
+    section: '把思考留在纸边',
+    body: '阅读不总是为了更快地抵达结尾。遇到一句值得停留的话，可以划下一道线，在旁边记下此刻想到的事。<mark>留白是阅读的一部分</mark>，也是下一次翻开这页时，接续思考的地方。',
+    second: '一条线可以标出重点，一句短评可以留下问题。等到重新阅读，字句还是原来的字句，页边的想法却会提醒你，当时是怎样理解它的。',
+    quote: '比起记住每一句话，记下为什么停下来更有用。',
+  },
+  {
+    heading: '重读时，<br>与旧笔记相遇',
+    subtitle: '同一页文字，也可以有不同的读法。',
+    section: '在原来的位置继续',
+    body: '翻到做过批注的页面，先重读那一段，再看看当时写在页边的话。新的经验会让同一句话有不同的重量。',
+    second: '试着用中性笔写下一个关键词，用马克笔标出一句关键的话。最后，在它旁边留一个问题，等下次阅读时再回来回答。',
+    quote: '阅读可以从上次停下的地方重新开始。',
+  },
 ];
 const demoNotes = [
-  { id: 'sonnet-18-a', page: 1, x: .92, y: .38, text: '诗人用“租期”来写夏日，让美好显得短暂。' },
-  { id: 'sonnet-18-b', page: 2, x: .92, y: .68, text: '末尾两行作出回答：诗句能把人的美留给后来的读者。' },
+  { id: 'demo-note-a', page: 1, x: .82, y: .478, text: '“留白是阅读的一部分”适合提醒自己，看到有启发的地方可以先停一下。' },
+  { id: 'demo-note-b', page: 2, x: .78, y: .568, text: '重读时，可以先回顾旧批注，再补上现在的理解。' },
 ];
 
 let source = demo;
@@ -535,24 +537,16 @@ for (const id of ['close-note', 'cancel-note']) $(id).addEventListener('click', 
 noteDialog.addEventListener('close', () => { activeNote = null; });
 
 function renderSample(number) {
-  const article = element('article', 'poem scaled-page');
-  const kicker = element('div', 'article-kicker');
-  kicker.append(element('span', '', '莎士比亚 · William Shakespeare'), element('span', '', `0${number} / 02`));
-  article.append(kicker, element('h1', '', demo.title));
-  const subtitle = element('p', 'poem-subtitle', 'Sonnet 18');
-  subtitle.lang = 'en';
-  article.append(subtitle);
-  const first = number === 1 ? 0 : 8;
-  const end = number === 1 ? 8 : verses.length;
-  for (let i = first; i < end; i++) {
-    const pair = element('div', 'poem-pair');
-    if (i > first && i % 4 === 0) pair.classList.add('stanza');
-    if (i >= 12) pair.classList.add('couplet');
-    const original = element('p', 'poem-original', verses[i][0]);
-    original.lang = 'en';
-    pair.append(original, element('p', 'poem-translation', verses[i][1]));
-    article.append(pair);
-  }
+  const content = chapters[number - 1];
+  const article = element('article', 'article scaled-page');
+  article.innerHTML = `
+    <div class="article-kicker"><span>Vellan · 阅读随笔</span><span>${String(number).padStart(2, '0')} / 02</span></div>
+    <h1>${content.heading}</h1>
+    <p class="article-dek">${content.subtitle}</p>
+    <h2>${content.section}</h2>
+    <p>${content.body}</p>
+    <p>${content.second}</p>
+    <blockquote class="article-quote">${content.quote}</blockquote>`;
   return article;
 }
 
@@ -678,7 +672,7 @@ function renderPageList() {
     const preview = element('div', 'thumbnail');
     preview.setAttribute('aria-hidden', 'true');
     if (source.kind === 'demo') {
-      preview.append(miniPage(verses[number === 1 ? 0 : 8][1], '十四行诗', number === 1));
+      preview.append(miniPage(chapters[number - 1].heading.replace('<br>', '\n'), '阅读随笔', number === 1));
     } else if (source.kind === 'image') {
       const image = element('img');
       image.alt = '';
