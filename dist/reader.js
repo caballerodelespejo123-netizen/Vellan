@@ -1,9 +1,8 @@
 import { createLibrary } from './library.js';
-import { decodeNotePackage, encodeNotePackage, isNotePackage, mergeNotePackage, packageDownloadName } from './note-package.js';
+import { decodeNotePackage, digest, encodeNotePackage, hex, isNotePackage, mergeNotePackage, newAnnotationId, packageDownloadName } from './note-package.js';
 
 const $ = (id) => document.getElementById(id);
 const icons = {
-  book: '<path d="M4 19V5a2 2 0 0 1 2-2h13v17H6a2 2 0 0 1 0-4h13M9 7h6m-6 4h4"/>',
   file: '<path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10Zm0 0v7h7M8 14h8m-8 3h5"/>',
   upload: '<path d="M12 16V4m-4 4 4-4 4 4M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>',
   download: '<path d="M12 4v12m-4-4 4 4 4-4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
@@ -392,7 +391,7 @@ ink.addEventListener('pointerdown', (event) => {
   else {
     const brush = brushes[mode];
     gesture.stroke = {
-      id: crypto.randomUUID(), page, mode, color: tones[mode][brush.color][0],
+      id: newAnnotationId(), page, mode, color: tones[mode][brush.color][0],
       width: brush.width / sheet.clientWidth, points: [strokePoint(event, gesture.pressureEnabled)],
     };
     drawInk();
@@ -479,7 +478,7 @@ $('note-form').addEventListener('submit', (event) => {
   event.preventDefault();
   const text = $('note-text').value.trim();
   if (!text) return;
-  const note = { ...activeNote, id: activeNote.id ?? crypto.randomUUID(), text, updated: new Date().toISOString() };
+  const note = { ...activeNote, id: activeNote.id ?? newAnnotationId(), text, updated: new Date().toISOString() };
   const notes = activeNote.id ? annotations.notes.map((item) => item.id === note.id ? note : item) : [...annotations.notes, note];
   commit({ ...annotations, notes });
   noteDialog.close();
@@ -498,7 +497,7 @@ function renderSample() {
   const content = chapters[page - 1];
   const article = element('article', 'article scaled-page');
   article.innerHTML = `
-    <div class="article-kicker"><span>页边文集 · 阅读随笔</span><span>${String(page).padStart(2, '0')} / 02</span></div>
+    <div class="article-kicker"><span>Vebian · 阅读随笔</span><span>${String(page).padStart(2, '0')} / 02</span></div>
     <h1>${content.heading}</h1>
     <p class="article-dek">${content.subtitle}</p>
     <h2>${content.section}</h2>
@@ -787,9 +786,9 @@ async function openFile(file, storedRecord) {
   try {
     const data = await file.arrayBuffer();
     if (request !== openRevision) return;
-    const digest = storedRecord ? null : await crypto.subtle.digest('SHA-256', data);
+    const checksum = storedRecord ? null : await digest(data);
     if (request !== openRevision) return;
-    const id = storedRecord?.id ?? Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+    const id = storedRecord?.id ?? hex(checksum);
     if (isPdf) {
       const pdf = await loadPdf(new Uint8Array(data), request);
       if (!pdf) return;
@@ -874,7 +873,7 @@ function previewImportedNotes(document) {
 async function importNoteFile(file) {
   const request = ++openRevision;
   if (openingTask) void openingTask.destroy().catch(() => {});
-  notify('正在读取页边笔记包…', 18000);
+  notify('正在读取 Vebian 笔记包…', 18000);
   let decoded;
   try {
     decoded = await decodeNotePackage(file);
@@ -945,10 +944,17 @@ $('export-form').addEventListener('submit', async (event) => {
       page, pageUpdatedAt, ...annotations, original: $('include-original').checked ? source.file : null,
     });
     if (!exportDialog.open) return;
+    const filename = packageDownloadName(name);
+    if (globalThis.yebianNativeSave) {
+      if (!await globalThis.yebianNativeSave(blob, filename)) return;
+      exportDialog.close();
+      notify('笔记包已准备好，可用系统分享或保存。');
+      return;
+    }
     const link = element('a');
     const url = URL.createObjectURL(blob);
     link.href = url;
-    link.download = packageDownloadName(name);
+    link.download = filename;
     document.body.append(link);
     link.click();
     link.remove();

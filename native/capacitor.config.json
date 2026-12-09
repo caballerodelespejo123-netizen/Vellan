@@ -1,0 +1,15 @@
+{
+  "appId": "app.yebian.reader",
+  "appName": "Vebian",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https",
+    "hostname": "localhost"
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "ios": {
+    "contentInset": "never"
+  }
+}

@@ -12,16 +12,27 @@ export function isNotePackage(file) {
 }
 
 export function packageDownloadName(title) {
-  const safe = title.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 100).trim() || '页边笔记';
+  const safe = title.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 100).trim() || 'Vebian 笔记';
   return safe + '.rdr';
 }
 
-function digest(bytes) {
-  return crypto.subtle.digest('SHA-256', bytes);
+export async function digest(bytes) {
+  if (globalThis.crypto?.subtle) return globalThis.crypto.subtle.digest('SHA-256', bytes);
+  if (globalThis.yebianNativeSha256) return globalThis.yebianNativeSha256(bytes);
+  throw new Error('当前浏览器无法校验文件，请使用新版阅读器。');
 }
 
-function hex(bytes) {
+export function hex(bytes) {
   return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export function newAnnotationId() {
+  if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID();
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const value = hex(bytes);
+  return [value.slice(0, 8), value.slice(8, 12), value.slice(12, 16), value.slice(16, 20), value.slice(20)].join('-');
 }
 
 async function fileHash(file) {
@@ -45,7 +56,7 @@ function idValid(value) {
 }
 
 function invalid() {
-  return new Error('这不是有效的页边笔记包，或文件内容已经损坏。');
+  return new Error('这不是有效的 Vebian 笔记包，或文件内容已经损坏。');
 }
 
 function parsePoint(point) {
@@ -119,7 +130,7 @@ export async function decodeNotePackage(file) {
   const header = new Uint8Array(await file.slice(0, headerSize).arrayBuffer());
   if (!magic.every((byte, index) => header[index] === byte)) throw invalid();
   const view = new DataView(header.buffer);
-  if (view.getUint16(magic.length) !== version) throw new Error('此笔记包版本不受支持，请使用相同或更新的页边阅读器。');
+  if (view.getUint16(magic.length) !== version) throw new Error('此笔记包版本不受支持，请使用相同或更新的 Vebian。');
   const length = view.getUint32(magic.length + 2);
   const end = headerSize + length;
   if (!length || length > maxManifest || end > file.size) throw invalid();

@@ -4,13 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="阅读本地文档，手写批注，在阅读的位置留下笔记。">
-  <title>页边 · 批注阅读器</title>
+  <title>Vebian · 批注阅读器</title>
+  <link rel="icon" type="image/png" href="./vebian-icon.png">
   <link rel="stylesheet" href="./style.css">
   <script type="module" src="./reader.js"></script>
 </head>
 <body>
   <header class="app-header">
-    <div class="brand"><span class="brand-mark" data-icon="book"></span><span>页边</span><span class="brand-divider"></span><span class="brand-caption">批注阅读器</span></div>
+    <div class="brand"><span class="brand-mark"><img src="./vebian-icon.png" alt="" width="37" height="37"></span><span>Vebian</span><span class="brand-divider"></span><span class="brand-caption">批注阅读器</span></div>
     <div class="header-document"><span data-icon="file"></span><span id="document-title">阅读随笔</span><span id="file-type" class="file-type">示例</span></div>
     <div class="header-actions">
       <span id="save-status" class="save-status" role="status"><span data-icon="shield"></span><span>仅保存在本机</span></span>
@@ -67,7 +68,7 @@
     </section>
 
     <aside class="notes-sidebar" id="notes-panel" aria-label="笔记列表">
-      <div class="side-top notes-top"><span data-icon="message"></span><h2>页边笔记</h2><span class="side-count" id="note-count">0</span></div>
+      <div class="side-top notes-top"><span data-icon="message"></span><h2>笔记</h2><span class="side-count" id="note-count">0</span></div>
       <button id="add-note" class="add-note"><span data-icon="plus"></span>添加位置笔记</button>
       <div class="note-transfer">
         <button id="import-notes" type="button" class="secondary"><span data-icon="upload"></span>导入笔记</button>
@@ -79,7 +80,7 @@
   </main>
 
   <div id="toast" class="toast" role="status" hidden></div>
-  <div id="drop-cover" class="drop-cover" hidden><div><span data-icon="upload"></span><strong>松开以打开文件</strong><span>PDF、TXT、Markdown、常见图片、页边笔记包</span></div></div>
+  <div id="drop-cover" class="drop-cover" hidden><div><span data-icon="upload"></span><strong>松开以打开文件</strong><span>PDF、TXT、Markdown、常见图片、.rdr 笔记包</span></div></div>
 
   <dialog id="library-dialog" class="library-dialog" aria-labelledby="library-title">
     <div class="dialog-header library-header">
@@ -103,7 +104,7 @@
 
   <dialog id="export-dialog" class="package-dialog" aria-labelledby="export-title">
     <form id="export-form">
-      <div class="dialog-header"><div><h2 id="export-title">导出页边笔记包</h2><p id="export-summary" class="package-summary"></p></div><button type="button" class="tool icon-only" id="close-export" aria-label="关闭导出"><span data-icon="close"></span></button></div>
+      <div class="dialog-header"><div><h2 id="export-title">导出 Vebian 笔记包</h2><p id="export-summary" class="package-summary"></p></div><button type="button" class="tool icon-only" id="close-export" aria-label="关闭导出"><span data-icon="close"></span></button></div>
       <label id="include-original-row" class="package-option"><input id="include-original" type="checkbox"><span><strong>同时包含原文件</strong><small>另一台设备可以直接打开文档和批注。</small></span></label>
       <p id="export-error" class="package-summary" role="status"></p>
       <div class="dialog-actions"><div class="dialog-spacer"></div><button type="submit" id="download-package" class="primary"><span data-icon="download"></span>下载 .rdr</button></div>
@@ -111,7 +112,7 @@
   </dialog>
 
   <dialog id="import-preview" class="package-dialog" aria-labelledby="preview-title">
-    <div class="dialog-header"><div><h2 id="preview-title">页边笔记</h2><p id="preview-summary" class="package-summary"></p></div><button type="button" class="tool icon-only" id="close-preview" aria-label="关闭笔记预览"><span data-icon="close"></span></button></div>
+    <div class="dialog-header"><div><h2 id="preview-title">Vebian 笔记</h2><p id="preview-summary" class="package-summary"></p></div><button type="button" class="tool icon-only" id="close-preview" aria-label="关闭笔记预览"><span data-icon="close"></span></button></div>
     <ol id="preview-notes" class="package-preview-list"></ol>
     <p class="package-summary">打开同一份原文件，即可把笔记和手写批注恢复到页面上。</p>
     <div class="dialog-actions"><div class="dialog-spacer"></div><button type="button" class="primary" id="choose-original">选择原文件</button></div>

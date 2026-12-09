@@ -44,7 +44,9 @@ await import(asModule(code));
 `;
 const css = await text('style.css');
 const license = (await text('vendor/LICENSE')).replaceAll('&', '&amp;').replaceAll('<', '&lt;');
+const icon = 'data:image/png;base64,' + await encoded('vebian-icon.png');
 const html = (await text('index.html'))
+  .replaceAll('./vebian-icon.png', icon)
   .replace('<link rel="stylesheet" href="./style.css">', () => '<style>' + css + '</style>')
   .replace('<script type="module" src="./reader.js"></script>', () => '<script type="module">' + bootstrap + '</script>')
   .replace('</body>', () => '<template id="vendor-license">' + 'PDF.js · Apache License 2.0\n' + license + '</template>\n</body>');
