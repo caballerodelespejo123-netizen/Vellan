@@ -23,6 +23,9 @@ const icons = {
   minus: '<path d="M5 12h14"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   toolbar: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 7.5h.01M10 7.5h.01"/>',
+  'dock-top': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M11 13l1 1 1-1"/>',
+  'dock-left': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16M13 11l1 1 1-1"/>',
+  'dock-right': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M16 4v16M9 11l1 1 1-1"/>',
   expand: '<path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/>',
   collapse: '<path d="M3 9h6V3m12 6h-6V3M9 21v-6H3m12 6v-6h6"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
@@ -81,15 +84,21 @@ const sheet = $('sheet');
 const viewport = $('viewport');
 const toolRow = $('tool-row');
 const toolbarToggle = $('toggle-toolbar');
+const toolbarPositionSelect = $('toolbar-position');
 const fullscreenToggle = $('toggle-fullscreen');
 const toolbarKey = 'yebian:toolbar-hidden';
+const toolbarPositionKey = 'yebian:toolbar-position';
+const toolbarPositions = ['top', 'left', 'right'];
 let toolbarHidden = false;
+let toolbarPosition = 'top';
 let readingFullscreen = false;
 let fullscreenToolbarHidden = true;
 let nativeFullscreen = false;
 let switchingFullscreen = false;
 try {
   toolbarHidden = localStorage.getItem(toolbarKey) === 'true';
+  const savedPosition = localStorage.getItem(toolbarPositionKey);
+  if (toolbarPositions.includes(savedPosition)) toolbarPosition = savedPosition;
 } catch {
   // The current session can still change the toolbar visibility.
 }
@@ -1195,6 +1204,9 @@ function syncReadingDisplay() {
   toolbarToggle.setAttribute('aria-label', toolbarLabel);
   toolbarToggle.setAttribute('aria-expanded', String(!hidden));
   toolbarToggle.title = `${toolbarLabel} (T)`;
+  document.body.dataset.toolbarPosition = toolbarPosition;
+  toolbarPositionSelect.value = toolbarPosition;
+  toolbarPositionSelect.previousElementSibling.innerHTML = icon(`dock-${toolbarPosition}`);
 
   const fullscreenLabel = readingFullscreen ? '退出全屏' : '全屏阅读';
   document.body.classList.toggle('reading-fullscreen', readingFullscreen);
@@ -1254,6 +1266,16 @@ document.addEventListener('fullscreenchange', () => {
   nativeFullscreen = active;
 });
 toolbarToggle.addEventListener('click', () => setToolbarHidden(!toolRow.hidden));
+toolbarPositionSelect.addEventListener('change', () => {
+  const next = toolbarPositionSelect.value;
+  if (!toolbarPositions.includes(next) || next === toolbarPosition) return;
+  if (gesture) releaseGesture();
+  closeMobilePanels();
+  toolbarPosition = next;
+  try { localStorage.setItem(toolbarPositionKey, next); } catch { /* Session-only preference. */ }
+  if (toolRow.hidden) setToolbarHidden(false);
+  else syncReadingDisplay();
+});
 fullscreenToggle.addEventListener('click', () => void toggleFullscreen());
 syncReadingDisplay();
 
