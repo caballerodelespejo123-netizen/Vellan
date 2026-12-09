@@ -1057,7 +1057,96 @@ async function openFile(file, storedRecord) {
 const library = createLibrary({ openFile, openNotes: previewImportedNotes, notify, icon });
 
 function describeNotes(data) {
-  return `${data.notes.length} 条笔记 · ${data.strokes.length} 条笔迹 · 读到第 ${data.page} 页`;
+  return `${data.notes.length} 条位置笔记 · ${data.strokes.length} 笔手写批注 · 读到第 ${data.page} 页`;
+}
+
+let inkPreviewObserver = null;
+importPreview.addEventListener('close', () => {
+  if (importPreview.open) return;
+  inkPreviewObserver?.disconnect();
+  inkPreviewObserver = null;
+  $('preview-notes').replaceChildren();
+});
+
+function inkPreviewBounds(strokes) {
+  let left = paper.width, top = paper.height, right = 0, bottom = 0;
+  for (const stroke of strokes) {
+    const padding = 16 + stroke.width * paper.width;
+    for (const point of stroke.points) {
+      const x = point.x * paper.width;
+      const y = point.y * paper.height;
+      left = Math.min(left, x - padding);
+      top = Math.min(top, y - padding);
+      right = Math.max(right, x + padding);
+      bottom = Math.max(bottom, y + padding);
+    }
+  }
+  return { left, top, width: right - left, height: bottom - top };
+}
+
+function renderInkPreview(container, strokes, bounds) {
+  const factor = Math.min(2, 640 / bounds.width, 420 / bounds.height);
+  const canvas = element('canvas');
+  canvas.width = Math.max(1, Math.ceil(bounds.width * factor));
+  canvas.height = Math.max(1, Math.ceil(bounds.height * factor));
+  const context = canvas.getContext('2d');
+  context.scale(factor, factor);
+  context.translate(-bounds.left, -bounds.top);
+  for (const stroke of strokes) drawStroke(paper, context, stroke);
+  container.replaceChildren(canvas);
+}
+
+function renderPackagePreview(data) {
+  const list = $('preview-notes');
+  inkPreviewObserver?.disconnect();
+  inkPreviewObserver = null;
+  list.replaceChildren();
+  const pages = new Map();
+  for (const [kind, annotations] of [['notes', data.notes], ['strokes', data.strokes]]) {
+    for (const annotation of annotations) {
+      if (!pages.has(annotation.page)) pages.set(annotation.page, { notes: [], strokes: [] });
+      pages.get(annotation.page)[kind].push(annotation);
+    }
+  }
+  if (!pages.size) {
+    list.append(element('li', 'empty-notes', '这份笔记包只有阅读进度。'));
+    return;
+  }
+  const previews = new Map();
+  for (const [number, { notes, strokes }] of [...pages].sort(([a], [b]) => a - b)) {
+    const item = element('li', 'package-preview-page');
+    item.append(element('h3', 'note-location', `第 ${number} 页`));
+    if (strokes.length) {
+      const preview = element('div', 'package-ink-preview');
+      const bounds = inkPreviewBounds(strokes);
+      preview.style.aspectRatio = `${bounds.width} / ${bounds.height}`;
+      preview.setAttribute('role', 'img');
+      preview.setAttribute('aria-label', `第 ${number} 页手写批注，共 ${strokes.length} 笔`);
+      item.append(preview);
+      previews.set(preview, { strokes, bounds });
+    }
+    if (notes.length) {
+      const noteList = element('ul', 'package-text-notes');
+      for (const note of notes) {
+        const entry = element('li', 'package-note');
+        entry.append(element('p', '', note.text));
+        noteList.append(entry);
+      }
+      item.append(noteList);
+    }
+    list.append(item);
+  }
+  if (!previews.size) return;
+  inkPreviewObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.target.isConnected) continue;
+      if (entry.isIntersecting && !entry.target.firstChild) {
+        const { strokes, bounds } = previews.get(entry.target);
+        renderInkPreview(entry.target, strokes, bounds);
+      } else if (!entry.isIntersecting) entry.target.replaceChildren();
+    }
+  }, { root: importPreview, rootMargin: '120px 0px' });
+  for (const preview of previews.keys()) inkPreviewObserver.observe(preview);
 }
 
 function previewImportedNotes(document) {
@@ -1070,13 +1159,7 @@ function previewImportedNotes(document) {
     closeMobilePanels();
     $('preview-title').textContent = document.name;
     $('preview-summary').textContent = describeNotes(data);
-    const list = $('preview-notes');
-    list.replaceChildren();
-    for (const note of data.notes) {
-      const item = element('li', 'package-note');
-      item.append(element('span', 'note-location', `第 ${note.page} 页`), element('p', '', note.text));
-      list.append(item);
-    }
+    renderPackagePreview(data);
     importPreview.showModal();
   } catch {
     notify('浏览器无法读取这份笔记，请重新导入笔记包。');

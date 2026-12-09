@@ -182,8 +182,13 @@ dialog textarea { width: 100%; min-height: 140px; border: 1px solid #cbd8cc; bor
 .package-option input { accent-color: var(--green); width: 16px; height: 16px; }
 .package-option small { display: block; color: var(--muted); font-size: .8125rem; margin-top: 4px; }
 .package-preview-list { display: grid; gap: 8px; margin: 4px 0 12px; padding: 0; list-style: none; }
+.package-preview-page { display: grid; justify-items: start; gap: 8px; border: 1px solid var(--faint); border-radius: 8px; padding: 10px; }
+.package-preview-page h3 { margin: 0; }
+.package-ink-preview { display: grid; place-items: center; width: 100%; min-height: 64px; max-height: 234px; overflow: hidden; background: #fffdf6; border: 1px solid #e6e5da; border-radius: 6px; }
+.package-ink-preview canvas { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.package-text-notes { display: grid; gap: 6px; width: 100%; padding: 0; list-style: none; }
 .package-note { border: 1px solid var(--faint); border-radius: 8px; padding: 10px; }
-.package-note p { margin: 6px 0 0; font-size: .875rem; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.package-note p { margin: 0; font-size: .875rem; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .library-dialog { width: min(650px, calc(100% - 28px)); max-height: min(720px, calc(100dvh - 28px)); overflow: auto; }
 .library-header h2 { margin: 0 0 4px; }
 .library-header p { margin: 0; color: var(--muted); font-size: .875rem; }
