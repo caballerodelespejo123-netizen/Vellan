@@ -31,43 +31,38 @@ function icon(name) {
 document.querySelectorAll('[data-icon]').forEach((element) => { element.innerHTML = icon(element.dataset.icon); });
 
 const paper = { width: 794, height: 1123 };
-const demo = { id: 'demo-v1', kind: 'demo', title: '阅读随笔', label: '示例', count: 2 };
-const chapters = [
-  {
-    heading: '阅读是一场<br>缓慢的对话',
-    subtitle: '在文字之外，给自己的想法留一点位置。',
-    section: '把思考留在纸边',
-    body: '阅读不总是为了更快地抵达结尾。遇到一句值得停留的话，可以划下一道线，在旁边记下此刻想到的事。<mark>留白是阅读的一部分</mark>，也是下一次翻开这页时，接续思考的地方。',
-    second: '一条线可以标出重点，一句短评可以留下问题。等到重新阅读，字句还是原来的字句，页边的想法却会提醒你，当时是怎样理解它的。',
-    quote: '比起记住每一句话，记下为什么停下来更有用。',
-  },
-  {
-    heading: '重读时，<br>与旧笔记相遇',
-    subtitle: '同一页文字，也可以有不同的读法。',
-    section: '在原来的位置继续',
-    body: '翻到做过批注的页面，先重读那一段，再看看当时写在页边的话。新的经验会让同一句话有不同的重量。',
-    second: '试着用中性笔写下一个关键词，用马克笔标出一句关键的话。最后，在它旁边留一个问题，等下次阅读时再回来回答。',
-    quote: '阅读可以从上次停下的地方重新开始。',
-  },
+const demo = { id: 'demo-sonnet-18-v1', kind: 'demo', title: '十四行诗第 18 首', label: '示例', count: 2 };
+const verses = [
+  ['Shall I compare thee to a summer’s day?', '我能把你比作夏日吗？'],
+  ['Thou art more lovely and more temperate:', '你比夏日更可爱，也更温和。'],
+  ['Rough winds do shake the darling buds of May,', '狂风摇撼五月娇嫩的花蕾，'],
+  ['And summer’s lease hath all too short a date;', '夏日的租期又总是太短。'],
+  ['Sometime too hot the eye of heaven shines,', '天空的眼睛有时照得太烈，'],
+  ['And often is his gold complexion dimmed;', '它那金色的面容也常常黯淡。'],
+  ['And every fair from fair sometime declines,', '一切美好的事物终会褪色，'],
+  ['By chance or nature’s changing course untrimmed;', '或因偶然，或因自然的流转。'],
+  ['But thy eternal summer shall not fade,', '但你永恒的夏天不会消逝，'],
+  ['Nor lose possession of that fair thou ow’st;', '也不会失去你所拥有的美。'],
+  ['Nor shall Death brag thou wander’st in his shade,', '死神也不能夸口说你徘徊在他的阴影里，'],
+  ['When in eternal lines to time thou grow’st:', '因为你将在不朽的诗行里与时光同长。'],
+  ['So long as men can breathe or eyes can see,', '只要人还能呼吸，眼睛还能看见，'],
+  ['So long lives this, and this gives life to thee.', '这首诗就会活着，也让你长存。'],
 ];
 const demoNotes = [
-  { id: 'demo-note-a', page: 1, x: .82, y: .478, text: '“留白是阅读的一部分”适合提醒自己，看到有启发的地方可以先停一下。' },
-  { id: 'demo-note-b', page: 2, x: .78, y: .568, text: '重读时，可以先回顾旧批注，再补上现在的理解。' },
+  { id: 'sonnet-18-a', page: 1, x: .92, y: .38, text: '诗人用“租期”来写夏日，让美好显得短暂。' },
+  { id: 'sonnet-18-b', page: 2, x: .92, y: .68, text: '末尾两行作出回答：诗句能把人的美留给后来的读者。' },
 ];
 
 let source = demo;
 let annotations = { strokes: [], notes: demoNotes };
 let page = 1;
 let pageUpdatedAt = 0;
-let mediaSize = paper;
 let scale = 1;
 let manualZoom = null;
 let mode = 'read';
 let gesture = null;
 let undoStack = [];
 let redoStack = [];
-let pdfRendering = null;
-let mediaRevision = 0;
 let openRevision = 0;
 let openingTask = null;
 let activeNote = null;
@@ -80,7 +75,25 @@ let thumbnailCount = 0;
 const sheet = $('sheet');
 const viewport = $('viewport');
 const ink = $('ink');
-const inkContext = ink.getContext('2d');
+const single = { sheet, ink, content: $('page-content'), pins: $('pins'), number: 1, dimensions: paper };
+const layouts = ['vertical', 'horizontal', 'continuous'];
+const layoutKey = 'yebian:page-layout';
+const layoutSelect = $('page-layout');
+const stack = element('div', 'page-stack');
+stack.hidden = true;
+$('sheet-wrapper').append(stack);
+let layout = 'horizontal';
+let continuousViews = [];
+let visibleViews = new Set();
+let pageObserver = null;
+let stackSource = null;
+try {
+  const saved = localStorage.getItem(layoutKey);
+  if (layouts.includes(saved)) layout = saved;
+} catch {
+  // The current session can still change the layout.
+}
+syncLayout();
 const noteDialog = $('note-dialog');
 const exportDialog = $('export-dialog');
 const importPreview = $('import-preview');
@@ -171,7 +184,9 @@ function historyMove(back) {
 function setMode(next) {
   if (gesture) releaseGesture();
   mode = next;
+  viewport.dataset.tool = next;
   sheet.dataset.mode = next;
+  for (const view of visibleViews) view.sheet.dataset.mode = next;
   document.querySelectorAll('.mode').forEach((button) => {
     button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
   });
@@ -224,28 +239,36 @@ function renderInkOptions() {
   }
 }
 
-function effectiveScale() {
+function effectiveScale(dimensions) {
   const horizontalPadding = matchMedia('(max-width: 490px)').matches ? 23 : 55;
   const availableWidth = Math.max(160, viewport.clientWidth - horizontalPadding);
-  return manualZoom ?? Math.min(1.05, availableWidth / mediaSize.width);
+  return manualZoom ?? Math.min(1.05, availableWidth / dimensions.width);
 }
 
 function pixels(width, height, maxPixels) {
   return Math.min(devicePixelRatio || 1, 2.5, Math.sqrt(maxPixels / (width * height)));
 }
 
-function applySize() {
-  scale = effectiveScale();
-  const width = Math.round(mediaSize.width * scale);
-  const height = Math.round(mediaSize.height * scale);
-  sheet.style.width = `${width}px`;
-  sheet.style.height = `${height}px`;
-  const layer = $('page-content').querySelector('.scaled-page');
-  if (layer) layer.style.transform = `scale(${scale})`;
+function applySize(view) {
+  view.scale = effectiveScale(view.dimensions);
+  const width = Math.max(1, Math.round(view.dimensions.width * view.scale));
+  const height = Math.max(1, Math.round(view.dimensions.height * view.scale));
+  view.sheet.style.width = `${width}px`;
+  view.sheet.style.height = `${height}px`;
+  if (!view.ink) return;
+  const layer = view.content.querySelector('.scaled-page');
+  if (layer) layer.style.transform = `scale(${view.scale})`;
   const ratio = pixels(width, height, 7_000_000);
-  ink.width = Math.round(width * ratio);
-  ink.height = Math.round(height * ratio);
-  drawInk();
+  const pixelWidth = Math.max(1, Math.round(width * ratio));
+  const pixelHeight = Math.max(1, Math.round(height * ratio));
+  if (view.ink.width !== pixelWidth) view.ink.width = pixelWidth;
+  if (view.ink.height !== pixelHeight) view.ink.height = pixelHeight;
+  drawInk(view);
+}
+
+function updateZoom() {
+  const view = layout === 'continuous' ? continuousViews[page - 1] : single;
+  scale = effectiveScale(view?.dimensions ?? paper);
   $('zoom-reset').textContent = `${Math.round(scale * 100)}%`;
   $('zoom-in').disabled = scale >= 2.5;
   $('zoom-out').disabled = scale <= .2;
@@ -255,7 +278,7 @@ function widthFactor(point) {
   return point.pressure === undefined ? 1 : .35 + 1.3 * point.pressure;
 }
 
-function drawPressureStroke(points, width, height, size) {
+function drawPressureStroke(inkContext, points, width, height, size) {
   let last = null;
   inkContext.beginPath();
   for (const point of points) {
@@ -283,7 +306,7 @@ function drawPressureStroke(points, width, height, size) {
   inkContext.fill();
 }
 
-function drawStroke(stroke) {
+function drawStroke(ink, inkContext, stroke) {
   if (!stroke.points.length) return;
   const { width, height } = ink;
   const [first, ...next] = stroke.points;
@@ -296,7 +319,7 @@ function drawStroke(stroke) {
   inkContext.lineJoin = 'round';
   inkContext.lineWidth = size;
   if (first.pressure !== undefined) {
-    drawPressureStroke(stroke.points, width, height, size);
+    drawPressureStroke(inkContext, stroke.points, width, height, size);
     inkContext.restore();
     return;
   }
@@ -315,13 +338,18 @@ function drawStroke(stroke) {
   inkContext.restore();
 }
 
-function drawInk() {
-  inkContext.clearRect(0, 0, ink.width, ink.height);
-  for (const stroke of annotations.strokes) if (stroke.page === page) drawStroke(stroke);
-  if (gesture?.stroke) drawStroke(gesture.stroke);
+function drawInk(view) {
+  const { ink, number } = view;
+  if (!ink) return;
+  const context = ink.getContext('2d');
+  context.clearRect(0, 0, ink.width, ink.height);
+  for (const stroke of annotations.strokes) {
+    if (stroke.page === number) drawStroke(ink, context, stroke);
+  }
+  if (gesture?.view === view && gesture.stroke) drawStroke(ink, context, gesture.stroke);
 }
 
-function position(event) {
+function position(event, ink) {
   const rect = ink.getBoundingClientRect();
   return {
     x: clamp((event.clientX - rect.left) / rect.width, 0, 1),
@@ -329,18 +357,19 @@ function position(event) {
   };
 }
 
-function strokePoint(event, pressureEnabled, previousPressure) {
-  const point = position(event);
+function strokePoint(event, ink, pressureEnabled, previousPressure) {
+  const point = position(event, ink);
   if (!pressureEnabled) return point;
   const pressure = event.type === 'pointerup' ? previousPressure : event.pressure;
   return { ...point, pressure: Number.isFinite(pressure) ? clamp(pressure, 0, 1) : .5 };
 }
 
 function appendStrokePoint(event) {
-  const points = gesture.stroke.points;
+  const { points } = gesture.stroke;
+  const { view, pressureEnabled } = gesture;
   const last = points.at(-1);
-  const point = strokePoint(event, gesture.pressureEnabled, last.pressure);
-  const distance = Math.hypot((point.x - last.x) * sheet.clientWidth, (point.y - last.y) * sheet.clientHeight);
+  const point = strokePoint(event, view.ink, pressureEnabled, last.pressure);
+  const distance = Math.hypot((point.x - last.x) * view.sheet.clientWidth, (point.y - last.y) * view.sheet.clientHeight);
   if (distance >= .65 || Math.abs((point.pressure ?? .5) - (last.pressure ?? .5)) >= .04) points.push(point);
 }
 
@@ -354,70 +383,74 @@ function segmentDistance(target, first, last, aspect) {
   return Math.hypot(tx - dx * percent, ty - dy * percent);
 }
 
-function eraseAt(point) {
-  const aspect = mediaSize.height / mediaSize.width;
+function eraseAt(view, point) {
+  const aspect = view.dimensions.height / view.dimensions.width;
   const strokes = annotations.strokes.filter((stroke) => {
-    if (stroke.page !== page) return true;
+    if (stroke.page !== view.number) return true;
     return !stroke.points.some((end, index) => {
       const start = stroke.points[Math.max(0, index - 1)];
-      const proximity = stroke.width * Math.max(widthFactor(start), widthFactor(end)) / 2 + 12 / sheet.clientWidth;
+      const proximity = stroke.width * Math.max(widthFactor(start), widthFactor(end)) / 2 + 12 / view.sheet.clientWidth;
       return segmentDistance(point, start, end, aspect) <= proximity;
     });
   });
   if (strokes.length === annotations.strokes.length) return;
   annotations = { ...annotations, strokes };
-  drawInk();
+  drawInk(view);
 }
 
 function releaseGesture() {
   if (!gesture) return;
   const finished = gesture;
   gesture = null;
-  if (ink.hasPointerCapture(finished.pointer)) ink.releasePointerCapture(finished.pointer);
+  const { ink } = finished.view;
+  if (ink?.hasPointerCapture(finished.pointer)) ink.releasePointerCapture(finished.pointer);
   if (finished.stroke) commit({ ...annotations, strokes: [...annotations.strokes, finished.stroke] });
   else if (finished.previous !== annotations) commit(annotations, finished.previous);
 }
 
-ink.addEventListener('pointerdown', (event) => {
-  if (!event.isPrimary || event.button !== 0 || mode === 'read' || gesture || $('sheet').dataset.loading === 'true') return;
-  const point = position(event);
-  if (mode === 'note') {
-    editNote({ id: null, page, ...point });
-    return;
-  }
-  ink.setPointerCapture(event.pointerId);
-  gesture = { pointer: event.pointerId, previous: annotations, pressureEnabled: mode === 'pen' && penPressure && event.pointerType === 'pen' };
-  if (mode === 'erase') eraseAt(point);
-  else {
-    const brush = brushes[mode];
-    gesture.stroke = {
-      id: newAnnotationId(), page, mode, color: tones[mode][brush.color][0],
-      width: brush.width / sheet.clientWidth, points: [strokePoint(event, gesture.pressureEnabled)],
-    };
-    drawInk();
-  }
-});
-
 let inkFrame = 0;
-ink.addEventListener('pointermove', (event) => {
-  if (gesture?.pointer !== event.pointerId) return;
-  if (!gesture.stroke) {
-    eraseAt(position(event));
-    return;
+function bindInk(view) {
+  const { ink } = view;
+  ink.addEventListener('pointerdown', (event) => {
+    if (!event.isPrimary || event.button !== 0 || mode === 'read' || gesture || view.sheet.dataset.loading === 'true') return;
+    const point = position(event, ink);
+    if (layout === 'continuous') updateCurrentPage(view.number);
+    if (mode === 'note') {
+      editNote({ id: null, page: view.number, ...point });
+      return;
+    }
+    ink.setPointerCapture(event.pointerId);
+    gesture = { view, pointer: event.pointerId, previous: annotations, pressureEnabled: mode === 'pen' && penPressure && event.pointerType === 'pen' };
+    if (mode === 'erase') eraseAt(view, point);
+    else {
+      const brush = brushes[mode];
+      gesture.stroke = {
+        id: newAnnotationId(), page: view.number, mode, color: tones[mode][brush.color][0],
+        width: brush.width / view.sheet.clientWidth, points: [strokePoint(event, ink, gesture.pressureEnabled)],
+      };
+      drawInk(view);
+    }
+  });
+  ink.addEventListener('pointermove', (event) => {
+    if (gesture?.view !== view || gesture.pointer !== event.pointerId) return;
+    if (!gesture.stroke) {
+      eraseAt(view, position(event, ink));
+      return;
+    }
+    const events = event.getCoalescedEvents?.() ?? [];
+    for (const item of events.length ? events : [event]) appendStrokePoint(item);
+    if (!inkFrame) inkFrame = requestAnimationFrame(() => {
+      inkFrame = 0;
+      drawInk(view);
+    });
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    ink.addEventListener(type, (event) => {
+      if (gesture?.view !== view || gesture.pointer !== event.pointerId) return;
+      if (type === 'pointerup' && gesture.stroke) appendStrokePoint(event);
+      releaseGesture();
+    });
   }
-  const events = event.getCoalescedEvents?.() ?? [];
-  for (const item of events.length ? events : [event]) appendStrokePoint(item);
-  if (!inkFrame) inkFrame = requestAnimationFrame(() => {
-    inkFrame = 0;
-    drawInk();
-  });
-});
-for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-  ink.addEventListener(type, (event) => {
-    if (gesture?.pointer !== event.pointerId) return;
-    if (type === 'pointerup' && gesture.stroke) appendStrokePoint(event);
-    releaseGesture();
-  });
 }
 
 function noteTitle(note, index) {
@@ -426,7 +459,6 @@ function noteTitle(note, index) {
 
 function renderNotes() {
   $('note-count').textContent = annotations.notes.length;
-  $('pins').replaceChildren();
   $('note-list').replaceChildren();
   if (!annotations.notes.length) {
     $('note-list').append(element('p', 'empty-notes', '还没有笔记。点击「添加位置笔记」，再在页面上选一个位置。'));
@@ -447,14 +479,20 @@ function renderNotes() {
       editNote(note);
     });
     $('note-list').append(item);
-    if (note.page !== page) return;
+  });
+}
+
+function renderPins(view) {
+  view.pins.replaceChildren();
+  annotations.notes.forEach((note, index) => {
+    if (note.page !== view.number) return;
     const pin = element('button', 'pin', String(index + 1));
     pin.style.left = `${clamp(note.x, .015, .985) * 100}%`;
     pin.style.top = `${clamp(note.y, .013, .987) * 100}%`;
     pin.setAttribute('aria-label', noteTitle(note, index));
     pin.dataset.note = note.id;
     pin.addEventListener('click', () => editNote(note));
-    $('pins').append(pin);
+    view.pins.append(pin);
   });
 }
 
@@ -469,7 +507,10 @@ function editNote(note) {
 }
 
 function refreshAnnotations() {
-  drawInk();
+  for (const view of layout === 'continuous' ? visibleViews : [single]) {
+    drawInk(view);
+    renderPins(view);
+  }
   renderNotes();
   updateHistoryControls();
 }
@@ -493,23 +534,31 @@ $('delete-note').addEventListener('click', () => {
 for (const id of ['close-note', 'cancel-note']) $(id).addEventListener('click', () => noteDialog.close());
 noteDialog.addEventListener('close', () => { activeNote = null; });
 
-function renderSample() {
-  const content = chapters[page - 1];
-  const article = element('article', 'article scaled-page');
-  article.innerHTML = `
-    <div class="article-kicker"><span>Vellan · 阅读随笔</span><span>${String(page).padStart(2, '0')} / 02</span></div>
-    <h1>${content.heading}</h1>
-    <p class="article-dek">${content.subtitle}</p>
-    <h2>${content.section}</h2>
-    <p>${content.body}</p>
-    <p>${content.second}</p>
-    <blockquote class="article-quote">${content.quote}</blockquote>`;
+function renderSample(number) {
+  const article = element('article', 'poem scaled-page');
+  const kicker = element('div', 'article-kicker');
+  kicker.append(element('span', '', '莎士比亚 · William Shakespeare'), element('span', '', `0${number} / 02`));
+  article.append(kicker, element('h1', '', demo.title));
+  const subtitle = element('p', 'poem-subtitle', 'Sonnet 18');
+  subtitle.lang = 'en';
+  article.append(subtitle);
+  const first = number === 1 ? 0 : 8;
+  const end = number === 1 ? 8 : verses.length;
+  for (let i = first; i < end; i++) {
+    const pair = element('div', 'poem-pair');
+    if (i > first && i % 4 === 0) pair.classList.add('stanza');
+    if (i >= 12) pair.classList.add('couplet');
+    const original = element('p', 'poem-original', verses[i][0]);
+    original.lang = 'en';
+    pair.append(original, element('p', 'poem-translation', verses[i][1]));
+    article.append(pair);
+  }
   return article;
 }
 
-function renderTextPage() {
+function renderTextPage(documentSource, number) {
   const article = element('article', 'text-page scaled-page');
-  for (const { text, type } of source.pages[page - 1]) {
+  for (const { text, type } of documentSource.pages[number - 1]) {
     article.append(element('div', `text-line ${type}`, text || '\u00a0'));
   }
   return article;
@@ -629,7 +678,7 @@ function renderPageList() {
     const preview = element('div', 'thumbnail');
     preview.setAttribute('aria-hidden', 'true');
     if (source.kind === 'demo') {
-      preview.append(miniPage(chapters[number - 1].heading.replace('<br>', '\n'), '阅读随笔', number === 1));
+      preview.append(miniPage(verses[number === 1 ? 0 : 8][1], '十四行诗', number === 1));
     } else if (source.kind === 'image') {
       const image = element('img');
       image.alt = '';
@@ -654,78 +703,216 @@ function renderPageList() {
   updateNavigation();
 }
 
-function renderPdfPage(pdfPage, canvas, revision) {
-  const factor = scale * pixels(sheet.clientWidth, sheet.clientHeight, 12_000_000);
-  const realViewport = pdfPage.getViewport({ scale: factor });
-  canvas.width = Math.ceil(realViewport.width);
-  canvas.height = Math.ceil(realViewport.height);
-  const task = pdfPage.render({ canvas, viewport: realViewport });
-  pdfRendering = task;
-  return task.promise.catch((error) => {
-    if (error.name !== 'RenderingCancelledException' && revision === mediaRevision) throw error;
-  }).finally(() => { if (pdfRendering === task) pdfRendering = null; });
+function cancelPageRender(view) {
+  view.revision = (view.revision ?? 0) + 1;
+  view.task?.cancel();
+  view.task = null;
 }
 
-async function showPage({ resetScroll = true } = {}) {
-  const revision = ++mediaRevision;
-  pdfRendering?.cancel();
+async function paintPage(view) {
+  cancelPageRender(view);
+  const revision = view.revision;
   const documentSource = source;
-  const number = page;
-  const content = $('page-content');
+  const { number, content, sheet } = view;
+  const current = () => view.revision === revision && source === documentSource;
   sheet.dataset.loading = 'true';
-  if (resetScroll) viewport.scrollTo(0, 0);
-  updateNavigation();
-  refreshAnnotations();
   try {
     if (documentSource.kind === 'pdf') {
       const pdfPage = await documentSource.pdf.getPage(number);
-      if (revision !== mediaRevision) return;
-      mediaSize = pdfPage.getViewport({ scale: 1 });
-      const canvas = document.createElement('canvas');
+      if (!current()) return;
+      view.dimensions = pdfPage.getViewport({ scale: 1 });
+      applySize(view);
+      const canvas = element('canvas');
       canvas.setAttribute('aria-label', `PDF 第 ${number} 页`);
+      const factor = view.scale * pixels(sheet.clientWidth, sheet.clientHeight, 12_000_000);
+      const realViewport = pdfPage.getViewport({ scale: factor });
+      canvas.width = Math.ceil(realViewport.width);
+      canvas.height = Math.ceil(realViewport.height);
       content.replaceChildren(canvas);
-      applySize();
-      await renderPdfPage(pdfPage, canvas, revision);
+      view.task = pdfPage.render({ canvas, viewport: realViewport });
+      await view.task.promise;
     } else {
-      mediaSize = documentSource.dimensions ?? paper;
+      view.dimensions = documentSource.dimensions ?? paper;
       if (documentSource.kind === 'image') {
         const picture = element('img');
         picture.alt = documentSource.title;
         picture.src = documentSource.url;
         content.replaceChildren(picture);
       } else {
-        content.replaceChildren(documentSource.kind === 'demo' ? renderSample() : renderTextPage());
+        content.replaceChildren(documentSource.kind === 'demo' ? renderSample(number) : renderTextPage(documentSource, number));
       }
-      applySize();
+      applySize(view);
     }
+    if (current() && number === page) updateZoom();
   } catch {
-    if (revision === mediaRevision) {
-      content.replaceChildren(element('p', 'empty-notes', '此页无法显示，请尝试切换页面或重新打开文件。'));
+    if (current()) {
+      content.replaceChildren(element('p', 'empty-notes', '此页无法显示，请尝试重新打开文件。'));
       notify(`第 ${number} 页渲染失败。`);
     }
   } finally {
-    if (revision === mediaRevision) delete sheet.dataset.loading;
+    if (current()) {
+      view.task = null;
+      delete sheet.dataset.loading;
+    }
   }
+}
+
+function syncLayout() {
+  viewport.dataset.layout = layout;
+  viewport.dataset.tool = mode;
+  layoutSelect.value = layout;
+  stack.hidden = layout !== 'continuous';
+  sheet.hidden = layout === 'continuous';
+}
+
+function clearStack() {
+  pageObserver?.disconnect();
+  for (const view of visibleViews) cancelPageRender(view);
+  visibleViews.clear();
+  continuousViews = [];
+  stackSource = null;
+  stack.replaceChildren();
+}
+
+function unmountPage(view) {
+  cancelPageRender(view);
+  visibleViews.delete(view);
+  view.sheet.replaceChildren();
+  view.content = view.ink = view.pins = view.ready = null;
+}
+
+function mountPage(view) {
+  if (view.ink) return view.ready;
+  view.content = element('div', 'page-content');
+  view.ink = element('canvas', 'ink');
+  view.ink.setAttribute('aria-label', `第 ${view.number} 页手写批注层`);
+  view.pins = element('div', 'pins');
+  view.sheet.dataset.mode = mode;
+  view.sheet.append(view.content, view.ink, view.pins);
+  visibleViews.add(view);
+  bindInk(view);
+  renderPins(view);
+  view.ready = paintPage(view);
+  return view.ready;
+}
+
+function buildStack() {
+  clearStack();
+  const fragment = document.createDocumentFragment();
+  for (let number = 1; number <= source.count; number++) {
+    const node = element('div', 'sheet');
+    node.dataset.page = number;
+    node.setAttribute('role', 'group');
+    node.setAttribute('aria-label', `第 ${number} 页`);
+    const view = { sheet: node, number, dimensions: source.dimensions ?? paper };
+    continuousViews.push(view);
+    applySize(view);
+    fragment.append(node);
+  }
+  stack.append(fragment);
+  stackSource = source;
+  pageObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!stack.contains(entry.target)) continue;
+      const view = continuousViews[Number(entry.target.dataset.page) - 1];
+      if (entry.isIntersecting) void mountPage(view);
+      else if (view.ink && gesture?.view !== view) unmountPage(view);
+    }
+  }, { root: viewport, rootMargin: '420px 0px' });
+  for (const view of continuousViews) pageObserver.observe(view.sheet);
+}
+
+function scrollToPage(view, fraction = 0) {
+  const top = view.sheet.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+  viewport.scrollTop += top - 13 + fraction * view.sheet.offsetHeight;
+  positionedScroll = viewport.scrollTop;
+}
+
+function updateCurrentPage(number) {
+  if (number === page) return;
+  page = number;
+  pageUpdatedAt = Date.now();
+  updateNavigation();
+  updateZoom();
+  save();
+}
+
+let scrollFrame = 0;
+let positionedScroll = null;
+viewport.addEventListener('scroll', () => {
+  if (layout !== 'continuous' || scrollFrame) return;
+  scrollFrame = requestAnimationFrame(() => {
+    scrollFrame = 0;
+    if (layout !== 'continuous' || !continuousViews.length || gesture) return;
+    const positioned = positionedScroll;
+    positionedScroll = null;
+    if (positioned === viewport.scrollTop) return;
+    if (viewport.scrollTop > 0 && viewport.scrollTop >= viewport.scrollHeight - viewport.clientHeight - 1) {
+      updateCurrentPage(source.count);
+      return;
+    }
+    const line = viewport.getBoundingClientRect().top + Math.min(140, viewport.clientHeight / 4);
+    let first = 0;
+    let last = continuousViews.length - 1;
+    while (first < last) {
+      const middle = Math.floor((first + last) / 2);
+      if (continuousViews[middle].sheet.getBoundingClientRect().bottom < line) first = middle + 1;
+      else last = middle;
+    }
+    updateCurrentPage(first + 1);
+  });
+}, { passive: true });
+
+async function showPage({ resetScroll = true } = {}) {
+  updateNavigation();
+  if (layout === 'continuous') {
+    cancelPageRender(single);
+    if (stackSource !== source) buildStack();
+    const view = continuousViews[page - 1];
+    if (resetScroll) {
+      viewport.scrollLeft = 0;
+      scrollToPage(view);
+    }
+    refreshAnnotations();
+    updateZoom();
+    return mountPage(view);
+  }
+  if (continuousViews.length) clearStack();
+  single.number = page;
+  if (resetScroll) viewport.scrollTo(0, 0);
+  refreshAnnotations();
+  return paintPage(single);
 }
 
 async function goTo(number, { reveal } = {}) {
   if (gesture) releaseGesture();
   const next = clamp(Math.trunc(number || page), 1, source.count);
-  if (next !== page) {
-    page = next;
-    pageUpdatedAt = Date.now();
-    save();
-    await showPage();
-  } else updateNavigation();
-  if (reveal && page === reveal.page) {
-    const pin = [...$('pins').children].find((item) => item.dataset.note === reveal.id);
+  const changed = next !== page;
+  updateCurrentPage(next);
+  if (changed || layout === 'continuous') await showPage();
+  else updateNavigation();
+  if (reveal) {
+    const view = layout === 'continuous' ? continuousViews[reveal.page - 1] : single;
+    const pin = [...(view?.pins?.children ?? [])].find((item) => item.dataset.note === reveal.id);
     pin?.scrollIntoView({ block: 'center', inline: 'nearest' });
   }
 }
 
 function resizePage() {
-  if (source.kind === 'pdf') void showPage({ resetScroll: false });
-  else applySize();
+  if (layout !== 'continuous') {
+    void showPage({ resetScroll: false });
+    return;
+  }
+  const view = continuousViews[page - 1];
+  if (!view) return;
+  const oldHeight = view.sheet.offsetHeight;
+  const fraction = oldHeight ? (viewport.getBoundingClientRect().top + 13 - view.sheet.getBoundingClientRect().top) / oldHeight : 0;
+  for (const item of continuousViews) applySize(item);
+  scrollToPage(view, fraction);
+  updateZoom();
+  if (source.kind === 'pdf') {
+    for (const item of visibleViews) item.ready = paintPage(item);
+  }
 }
 
 function zoomBy(multiplier) {
@@ -1017,6 +1204,85 @@ $('zoom-out').addEventListener('click', () => zoomBy(.83));
 $('zoom-in').addEventListener('click', () => zoomBy(1.2));
 $('zoom-reset').addEventListener('click', () => { manualZoom = null; resizePage(); });
 
+function scrollOnAxis(horizontal, delta) {
+  const offset = horizontal ? viewport.scrollLeft : viewport.scrollTop;
+  const limit = horizontal ? viewport.scrollWidth - viewport.clientWidth : viewport.scrollHeight - viewport.clientHeight;
+  return delta < 0 ? offset > 1 : offset < limit - 1;
+}
+
+let wheelDistance = 0;
+let wheelTimer = 0;
+let wheelUsed = false;
+function resetWheel() {
+  wheelDistance = 0;
+  wheelUsed = false;
+}
+
+viewport.addEventListener('wheel', (event) => {
+  if (layout === 'continuous' || mode !== 'read' || event.ctrlKey || event.metaKey || source.count < 2) return;
+  const horizontal = layout === 'horizontal';
+  const delta = horizontal ? (event.shiftKey && !event.deltaX ? event.deltaY : event.deltaX) : event.deltaY;
+  if (!delta || (horizontal ? !event.shiftKey && Math.abs(event.deltaY) > Math.abs(delta) : Math.abs(event.deltaX) > Math.abs(delta))) return;
+  clearTimeout(wheelTimer);
+  wheelTimer = setTimeout(resetWheel, 160);
+  if (scrollOnAxis(horizontal, delta)) {
+    wheelUsed = true;
+    return;
+  }
+  event.preventDefault();
+  if (wheelUsed) return;
+  const amount = delta * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1);
+  wheelDistance = Math.sign(amount) === Math.sign(wheelDistance) ? wheelDistance + amount : amount;
+  if (Math.abs(wheelDistance) >= 28) {
+    wheelUsed = true;
+    void goTo(page + Math.sign(wheelDistance));
+  }
+}, { passive: false });
+
+let swipe = null;
+viewport.addEventListener('pointerdown', (event) => {
+  if (!event.isPrimary && event.pointerType === 'touch') swipe = null;
+  if (event.pointerType !== 'touch' || !event.isPrimary || layout === 'continuous' || mode !== 'read' || event.target.closest('button, a, input, select')) return;
+  swipe = { id: event.pointerId, x: event.clientX, y: event.clientY, left: viewport.scrollLeft, top: viewport.scrollTop };
+});
+viewport.addEventListener('pointermove', (event) => {
+  if (swipe?.id !== event.pointerId) return;
+  const horizontal = layout === 'horizontal';
+  const dx = swipe.x - event.clientX;
+  const dy = swipe.y - event.clientY;
+  const [distance, across] = horizontal ? [dx, dy] : [dy, dx];
+  if (swipe.pan === undefined && Math.abs(distance) > 8 && Math.abs(distance) > Math.abs(across)) {
+    swipe.pan = scrollOnAxis(horizontal, distance);
+  }
+  if (swipe.pan) {
+    if (horizontal) viewport.scrollLeft = swipe.left + distance;
+    else viewport.scrollTop = swipe.top + distance;
+  }
+});
+viewport.addEventListener('pointerup', (event) => {
+  if (swipe?.id !== event.pointerId) return;
+  const { x, y, pan } = swipe;
+  swipe = null;
+  const dx = x - event.clientX;
+  const dy = y - event.clientY;
+  const [distance, across] = layout === 'horizontal' ? [dx, dy] : [dy, dx];
+  if (!pan && Math.abs(distance) >= 48 && Math.abs(distance) > 1.2 * Math.abs(across)) {
+    void goTo(page + Math.sign(distance));
+  }
+});
+viewport.addEventListener('pointercancel', () => { swipe = null; });
+
+layoutSelect.addEventListener('change', () => {
+  if (!layouts.includes(layoutSelect.value) || layout === layoutSelect.value) return;
+  if (gesture) releaseGesture();
+  swipe = null;
+  resetWheel();
+  layout = layoutSelect.value;
+  try { localStorage.setItem(layoutKey, layout); } catch { /* Session-only preference. */ }
+  syncLayout();
+  void showPage();
+});
+
 let dragDepth = 0;
 window.addEventListener('dragenter', (event) => {
   if (!event.dataTransfer?.types.includes('Files')) return;
@@ -1054,6 +1320,12 @@ document.addEventListener('keydown', (event) => {
     event.preventDefault();
     void goTo(page + (event.key === 'ArrowLeft' ? -1 : 1));
   }
+  if ((layout === 'vertical' && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) ||
+      (layout !== 'continuous' && (event.key === 'PageUp' || event.key === 'PageDown'))) {
+    event.preventDefault();
+    const direction = event.key === 'ArrowUp' || event.key === 'PageUp' ? -1 : 1;
+    void goTo(page + direction);
+  }
   if (event.key === 'Escape') { closeMobilePanels(); setMode('read'); }
 });
 
@@ -1065,6 +1337,7 @@ new ResizeObserver(() => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(resizePage, 100);
 }).observe(viewport);
+bindInk(single);
 restore();
 renderPageList();
 void showPage();

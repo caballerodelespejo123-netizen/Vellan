@@ -12,7 +12,7 @@
 <body>
   <header class="app-header">
     <div class="brand"><span class="brand-mark"><img src="./vebian-icon.png" alt="" width="37" height="37"></span><span>Vellan</span><span class="brand-divider"></span><span class="brand-caption">批注阅读器</span></div>
-    <div class="header-document"><span data-icon="file"></span><span id="document-title">阅读随笔</span><span id="file-type" class="file-type">示例</span></div>
+    <div class="header-document"><span data-icon="file"></span><span id="document-title">十四行诗第 18 首</span><span id="file-type" class="file-type">示例</span></div>
     <div class="header-actions">
       <span id="save-status" class="save-status" role="status"><span data-icon="shield"></span><span>仅保存在本机</span></span>
       <button id="open-library" class="secondary header-library" aria-label="资料库" title="资料库"><span data-icon="library"></span><span>资料库</span></button>
@@ -59,6 +59,12 @@
           <button id="previous" class="tool icon-only" title="上一页" aria-label="上一页"><span data-icon="left"></span></button>
           <span class="pagination"><input id="page-number" inputmode="numeric" aria-label="页码"><span>/</span><span id="page-total">2</span></span>
           <button id="next" class="tool icon-only" title="下一页" aria-label="下一页"><span data-icon="right"></span></button>
+          <span class="tool-divider"></span>
+          <select id="page-layout" class="page-layout" aria-label="翻页方式" title="翻页方式">
+            <option value="vertical">上下翻页</option>
+            <option value="horizontal" selected>左右翻页</option>
+            <option value="continuous">连续下滑</option>
+          </select>
           <span class="tool-divider"></span>
           <button id="zoom-out" class="tool icon-only" title="缩小" aria-label="缩小"><span data-icon="minus"></span></button>
           <button id="zoom-reset" class="tool zoom" title="适应页面宽度" aria-label="适应页面宽度">100%</button>
