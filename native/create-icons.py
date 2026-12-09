@@ -5,10 +5,9 @@ from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
 SIZE = 1024
-GREEN = "#174b37"
-LEAF_PALE = "#def4a6"
-LEAF_MINT = "#9de2aa"
-LEAF_LIGHT = "#c7efb9"
+BACKGROUND = "#eaf7e5"
+LEAF = "#367a49"
+VEIN = "#c7eabf"
 
 
 def curve(start, segments):
@@ -22,41 +21,27 @@ def curve(start, segments):
     return points
 
 
-def plant():
+def leaf():
     art = Image.new("RGBA", (SIZE, SIZE))
     draw = ImageDraw.Draw(art)
-    shapes = [
-        (LEAF_PALE, (521, 454), [
-            ((451, 379), (461, 263), (572, 198)),
-            ((604, 285), (578, 382), (521, 454)),
-        ]),
-        (LEAF_MINT, (504, 598), [
-            ((386, 591), (279, 495), (270, 368)),
-            ((403, 372), (490, 466), (504, 598)),
-        ]),
-        (LEAF_LIGHT, (530, 655), [
-            ((556, 519), (645, 451), (766, 451)),
-            ((745, 563), (644, 649), (530, 655)),
-        ]),
-    ]
-    draw.line(curve((509, 783), [
-        ((527, 699), (536, 599), (520, 515)),
-        ((505, 443), (524, 374), (542, 348)),
-    ]), fill=LEAF_LIGHT, width=31, joint="curve")
-    draw.ellipse((493, 767, 525, 799), fill=LEAF_LIGHT)
-    for color, start, segments in shapes:
-        draw.polygon(curve(start, segments), fill=color)
-    for start, segments in [
-        ((510, 625), [((472, 553), (426, 499), (375, 450))]),
-        ((520, 695), [((549, 636), (606, 577), (671, 529))]),
-        ((523, 478), [((531, 422), (554, 351), (561, 306))]),
-    ]:
-        draw.line(curve(start, segments), fill="#528a5d", width=13, joint="curve")
+    draw.line(curve((316, 727), [
+        ((359, 659), (403, 615), (449, 577)),
+    ]), fill=LEAF, width=34, joint="curve")
+    draw.ellipse((299, 710, 333, 744), fill=LEAF)
+    draw.polygon(curve((373, 642), [
+        ((280, 481), (437, 330), (730, 268)),
+        ((740, 507), (591, 705), (373, 642)),
+    ]), fill=LEAF)
+    draw.line(curve((410, 609), [
+        ((473, 526), (544, 466), (620, 415)),
+    ]), fill=VEIN, width=25, joint="curve")
+    draw.ellipse((398, 597, 422, 621), fill=VEIN)
+    draw.ellipse((608, 403, 632, 427), fill=VEIN)
     return art
 
 
 def background():
-    first, last = (34, 91, 63), (19, 64, 49)
+    first, last = (244, 251, 240), (218, 239, 212)
     bands = Image.new("RGB", (1, SIZE))
     bands.putdata([tuple(round(a + (b - a) * row / (SIZE - 1)) for a, b in zip(first, last)) for row in range(SIZE)])
     return bands.resize((SIZE, SIZE))
@@ -65,14 +50,14 @@ def background():
 def splash(path, artwork, fraction):
     with Image.open(path) as source:
         w, h = source.size
-    canvas = Image.new("RGB", (w, h), GREEN)
+    canvas = Image.new("RGB", (w, h), BACKGROUND)
     size = round(min(w, h) * fraction)
     mark = artwork.resize((size, size), Image.Resampling.LANCZOS)
     canvas.paste(mark, ((w - size) // 2, (h - size) // 2), mark)
     canvas.save(path, optimize=True)
 
 
-art = plant()
+art = leaf()
 icon = background()
 icon.paste(art, (0, 0), art)
 desktop = ROOT / "native/desktop"
@@ -91,7 +76,7 @@ for path in android.glob("drawable*/splash.png"):
     splash(path, art, .55)
 color = android / "values/ic_launcher_background.xml"
 if color.is_file():
-    color.write_text(re.sub(r"#[0-9a-fA-F]{6,8}", GREEN, color.read_text()), encoding="utf-8")
+    color.write_text(re.sub(r"#[0-9a-fA-F]{6,8}", BACKGROUND, color.read_text()), encoding="utf-8")
 
 ios = ROOT / "native/ios/App/App/Assets.xcassets"
 icon.save(ios / "AppIcon.appiconset/AppIcon-512@2x.png", optimize=True)
