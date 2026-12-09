@@ -28,9 +28,10 @@
       <div class="sidebar-bottom"><span data-icon="lock"></span><span>文件不会上传</span></div>
     </aside>
 
-    <section class="reading-area" aria-label="文档阅读区">
+    <section class="reading-area" id="reading-area" aria-label="文档阅读区">
       <div class="tool-row" id="tool-row">
-        <div class="toolbar" role="group" aria-label="批注工具">
+        <div class="toolbar" id="annotation-toolbar" role="group" aria-label="批注工具">
+          <span id="toolbar-grip" class="toolbar-grip" title="拖动工具栏到左侧、右侧或顶部" aria-hidden="true"><span data-icon="grip"></span></span>
           <button class="tool icon-only panel-toggle" id="toggle-pages" title="页面列表" aria-label="页面列表" aria-expanded="false"><span data-icon="layers"></span></button>
           <button class="tool mode icon-only" data-mode="read" title="阅读 (V)" aria-label="阅读" aria-pressed="true"><span data-icon="cursor"></span></button>
           <button class="tool mode" data-mode="pen" title="中性笔 (P)" aria-pressed="false"><span data-icon="pen"></span><span class="tool-text">中性笔</span></button>

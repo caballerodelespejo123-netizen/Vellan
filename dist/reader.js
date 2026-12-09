@@ -23,6 +23,7 @@ const icons = {
   minus: '<path d="M5 12h14"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   toolbar: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 7.5h.01M10 7.5h.01"/>',
+  grip: '<path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" stroke-width="2.8"/>',
   'dock-top': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M11 13l1 1 1-1"/>',
   'dock-left': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16M13 11l1 1 1-1"/>',
   'dock-right': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M16 4v16M9 11l1 1 1-1"/>',
@@ -82,7 +83,10 @@ let thumbnailCount = 0;
 
 const sheet = $('sheet');
 const viewport = $('viewport');
+const readingArea = $('reading-area');
 const toolRow = $('tool-row');
+const toolbar = $('annotation-toolbar');
+const toolbarGrip = $('toolbar-grip');
 const toolbarToggle = $('toggle-toolbar');
 const toolbarPositionSelect = $('toolbar-position');
 const fullscreenToggle = $('toggle-fullscreen');
@@ -95,6 +99,7 @@ let readingFullscreen = false;
 let fullscreenToolbarHidden = true;
 let nativeFullscreen = false;
 let switchingFullscreen = false;
+let toolbarDrag = null;
 try {
   toolbarHidden = localStorage.getItem(toolbarKey) === 'true';
   const savedPosition = localStorage.getItem(toolbarPositionKey);
@@ -1218,6 +1223,7 @@ function syncReadingDisplay() {
 
 function setToolbarHidden(hidden) {
   if (hidden) {
+    clearToolbarDrag();
     closeMobilePanels();
     setMode('read');
   }
@@ -1230,6 +1236,7 @@ function setToolbarHidden(hidden) {
 }
 
 function setReadingFullscreen(enabled) {
+  clearToolbarDrag();
   closeMobilePanels();
   if (enabled) {
     setMode('read');
@@ -1265,9 +1272,7 @@ document.addEventListener('fullscreenchange', () => {
   }
   nativeFullscreen = active;
 });
-toolbarToggle.addEventListener('click', () => setToolbarHidden(!toolRow.hidden));
-toolbarPositionSelect.addEventListener('change', () => {
-  const next = toolbarPositionSelect.value;
+function setToolbarPosition(next) {
   if (!toolbarPositions.includes(next) || next === toolbarPosition) return;
   if (gesture) releaseGesture();
   closeMobilePanels();
@@ -1275,6 +1280,62 @@ toolbarPositionSelect.addEventListener('change', () => {
   try { localStorage.setItem(toolbarPositionKey, next); } catch { /* Session-only preference. */ }
   if (toolRow.hidden) setToolbarHidden(false);
   else syncReadingDisplay();
+}
+
+function toolbarDropTarget(event) {
+  const bounds = readingArea.getBoundingClientRect();
+  const edge = Math.min(72, bounds.width * .21);
+  if (event.clientX <= bounds.left + edge) return 'left';
+  if (event.clientX >= bounds.right - edge) return 'right';
+  if (event.clientY <= bounds.top + 62) return 'top';
+  return '';
+}
+
+function clearToolbarDrag() {
+  if (!toolbarDrag) return;
+  const { pointer } = toolbarDrag;
+  toolbarDrag = null;
+  toolRow.classList.remove('dragging-toolbar');
+  delete readingArea.dataset.toolbarDrop;
+  toolbar.style.removeProperty('transform');
+  if (toolbarGrip.hasPointerCapture(pointer)) toolbarGrip.releasePointerCapture(pointer);
+}
+
+toolbarGrip.addEventListener('pointerdown', (event) => {
+  if (!event.isPrimary || event.button !== 0 || toolbarDrag) return;
+  toolbarDrag = { pointer: event.pointerId, x: event.clientX, y: event.clientY, moving: false };
+  toolbarGrip.setPointerCapture(event.pointerId);
+});
+toolbarGrip.addEventListener('pointermove', (event) => {
+  if (toolbarDrag?.pointer !== event.pointerId) return;
+  const dx = event.clientX - toolbarDrag.x;
+  const dy = event.clientY - toolbarDrag.y;
+  if (!toolbarDrag.moving) {
+    if (Math.hypot(dx, dy) < 8) return;
+    if (gesture) releaseGesture();
+    closeMobilePanels();
+    toolbarDrag.moving = true;
+    toolRow.classList.add('dragging-toolbar');
+  }
+  toolbar.style.transform = `translate(${dx}px, ${dy}px)`;
+  readingArea.dataset.toolbarDrop = toolbarDropTarget(event);
+});
+toolbarGrip.addEventListener('pointerup', (event) => {
+  if (toolbarDrag?.pointer !== event.pointerId) return;
+  const next = toolbarDrag.moving ? toolbarDropTarget(event) : '';
+  clearToolbarDrag();
+  if (next) requestAnimationFrame(() => setToolbarPosition(next));
+});
+for (const type of ['pointercancel', 'lostpointercapture']) {
+  toolbarGrip.addEventListener(type, (event) => {
+    if (toolbarDrag?.pointer === event.pointerId) clearToolbarDrag();
+  });
+}
+
+toolbarToggle.addEventListener('click', () => setToolbarHidden(!toolRow.hidden));
+toolbarPositionSelect.addEventListener('change', () => {
+  clearToolbarDrag();
+  setToolbarPosition(toolbarPositionSelect.value);
 });
 fullscreenToggle.addEventListener('click', () => void toggleFullscreen());
 syncReadingDisplay();
@@ -1409,6 +1470,10 @@ window.addEventListener('drop', (event) => {
 });
 
 document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && toolbarDrag) {
+    clearToolbarDrag();
+    return;
+  }
   if (noteDialog.open || library.isOpen || exportDialog.open || importPreview.open || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName) || event.target.isContentEditable) return;
   const key = event.key.toLowerCase();
   if ((event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y')) {
