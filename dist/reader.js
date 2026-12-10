@@ -25,9 +25,6 @@ const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   toolbar: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 7.5h.01M10 7.5h.01"/>',
   grip: '<path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" stroke-width="2.8"/>',
-  'dock-top': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M11 13l1 1 1-1"/>',
-  'dock-left': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16M13 11l1 1 1-1"/>',
-  'dock-right': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M16 4v16M9 11l1 1 1-1"/>',
   expand: '<path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/>',
   collapse: '<path d="M3 9h6V3m12 6h-6V3M9 21v-6H3m12 6v-6h6"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
@@ -84,13 +81,16 @@ let thumbnailCount = 0;
 
 const sheet = $('sheet');
 const viewport = $('viewport');
+const androidTouchZoom = /Android/i.test(navigator.userAgent);
+viewport.classList.toggle('touch-zoom', androidTouchZoom);
 const readingArea = $('reading-area');
 const toolRow = $('tool-row');
 const toolbar = $('annotation-toolbar');
+const annotationTools = $('annotation-tools');
 const toolbarGrip = $('toolbar-grip');
 const toolbarToggle = $('toggle-toolbar');
-const toolbarPositionSelect = $('toolbar-position');
 const fullscreenToggle = $('toggle-fullscreen');
+const viewControls = $('view-controls');
 const toolbarKey = 'yebian:toolbar-hidden';
 const toolbarPositionKey = 'yebian:toolbar-position';
 const toolbarPositions = ['top', 'left', 'right'];
@@ -217,7 +217,7 @@ function historyMove(back) {
 
 function setMode(next) {
   if (gesture) releaseGesture();
-  if (next !== 'read' && toolRow.hidden) setToolbarHidden(false);
+  if (next !== 'read' && annotationTools.hidden) setToolbarHidden(false);
   mode = next;
   viewport.dataset.tool = next;
   sheet.dataset.mode = next;
@@ -284,7 +284,7 @@ function pixels(width, height, maxPixels) {
   return Math.min(devicePixelRatio || 1, 2.5, Math.sqrt(maxPixels / (width * height)));
 }
 
-function applySize(view) {
+function applySize(view, preview = false) {
   view.scale = effectiveScale(view.dimensions);
   const width = Math.max(1, Math.round(view.dimensions.width * view.scale));
   const height = Math.max(1, Math.round(view.dimensions.height * view.scale));
@@ -293,6 +293,7 @@ function applySize(view) {
   if (!view.ink) return;
   const layer = view.content.querySelector('.scaled-page');
   if (layer) layer.style.transform = `scale(${view.scale})`;
+  if (preview) return;
   const ratio = pixels(width, height, 7_000_000);
   const pixelWidth = Math.max(1, Math.round(width * ratio));
   const pixelHeight = Math.max(1, Math.round(height * ratio));
@@ -441,6 +442,14 @@ function releaseGesture() {
   if (ink?.hasPointerCapture(finished.pointer)) ink.releasePointerCapture(finished.pointer);
   if (finished.stroke) commit({ ...annotations, strokes: [...annotations.strokes, finished.stroke] });
   else if (finished.previous !== annotations) commit(annotations, finished.previous);
+}
+
+function cancelInkGesture() {
+  const { view, pointer, previous } = gesture;
+  gesture = null;
+  annotations = previous;
+  if (view.ink.hasPointerCapture(pointer)) view.ink.releasePointerCapture(pointer);
+  drawInk(view);
 }
 
 let inkFrame = 0;
@@ -870,7 +879,7 @@ viewport.addEventListener('scroll', () => {
   if (layout !== 'continuous' || scrollFrame) return;
   scrollFrame = requestAnimationFrame(() => {
     scrollFrame = 0;
-    if (layout !== 'continuous' || !continuousViews.length || gesture) return;
+    if (layout !== 'continuous' || !continuousViews.length || gesture || touchPan?.kind === 'pinch') return;
     const positioned = positionedScroll;
     positionedScroll = null;
     if (positioned === viewport.scrollTop) return;
@@ -1035,6 +1044,7 @@ async function openFile(file, storedRecord) {
     if (source.url) URL.revokeObjectURL(source.url);
     if (source.pdf) void source.pdf.loadingTask.destroy().catch(() => {});
     source = { ...next, id, title: file.name, file };
+    viewControls.hidden = true;
     manualZoom = null;
     undoStack = [];
     redoStack = [];
@@ -1348,14 +1358,13 @@ function closeMobilePanels() {
 
 function syncReadingDisplay() {
   const hidden = readingFullscreen ? fullscreenToolbarHidden : toolbarHidden;
-  toolRow.hidden = hidden;
+  annotationTools.hidden = hidden;
+  toolRow.classList.toggle('toolbar-collapsed', hidden);
   const toolbarLabel = hidden ? '显示工具栏' : '隐藏工具栏';
   toolbarToggle.setAttribute('aria-label', toolbarLabel);
   toolbarToggle.setAttribute('aria-expanded', String(!hidden));
   toolbarToggle.title = `${toolbarLabel} (T)`;
   document.body.dataset.toolbarPosition = toolbarPosition;
-  toolbarPositionSelect.value = toolbarPosition;
-  toolbarPositionSelect.previousElementSibling.innerHTML = icon(`dock-${toolbarPosition}`);
 
   const fullscreenLabel = readingFullscreen ? '退出全屏' : '全屏阅读';
   document.body.classList.toggle('reading-fullscreen', readingFullscreen);
@@ -1382,6 +1391,7 @@ function setToolbarHidden(hidden) {
 function setReadingFullscreen(enabled) {
   clearToolbarDrag();
   closeMobilePanels();
+  viewControls.hidden = true;
   if (enabled) {
     setMode('read');
     fullscreenToolbarHidden = true;
@@ -1422,8 +1432,7 @@ function setToolbarPosition(next) {
   closeMobilePanels();
   toolbarPosition = next;
   try { localStorage.setItem(toolbarPositionKey, next); } catch { /* Session-only preference. */ }
-  if (toolRow.hidden) setToolbarHidden(false);
-  else syncReadingDisplay();
+  syncReadingDisplay();
 }
 
 function toolbarDropTarget(event) {
@@ -1476,11 +1485,7 @@ for (const type of ['pointercancel', 'lostpointercapture']) {
   });
 }
 
-toolbarToggle.addEventListener('click', () => setToolbarHidden(!toolRow.hidden));
-toolbarPositionSelect.addEventListener('change', () => {
-  clearToolbarDrag();
-  setToolbarPosition(toolbarPositionSelect.value);
-});
+toolbarToggle.addEventListener('click', () => setToolbarHidden(!annotationTools.hidden));
 fullscreenToggle.addEventListener('click', () => void toggleFullscreen());
 syncReadingDisplay();
 
@@ -1512,10 +1517,135 @@ $('zoom-out').addEventListener('click', () => zoomBy(.83));
 $('zoom-in').addEventListener('click', () => zoomBy(1.2));
 $('zoom-reset').addEventListener('click', () => { manualZoom = null; resizePage(); });
 
+let tapStart = null;
+let suppressPageTap = false;
+viewport.addEventListener('pointerdown', (event) => {
+  if (!event.isPrimary) return;
+  tapStart = { x: event.clientX, y: event.clientY };
+  suppressPageTap = false;
+}, true);
+viewport.addEventListener('pointermove', (event) => {
+  if (tapStart && Math.hypot(event.clientX - tapStart.x, event.clientY - tapStart.y) > 10) suppressPageTap = true;
+}, true);
+viewport.addEventListener('pointercancel', () => { suppressPageTap = true; }, true);
+viewport.addEventListener('click', (event) => {
+  if (suppressPageTap || event.target.closest('button, a, input, select, .ink') || window.getSelection()?.toString()) return;
+  viewControls.hidden = !viewControls.hidden;
+});
+viewport.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && event.target === viewport) viewControls.hidden = !viewControls.hidden;
+});
+
 function scrollOnAxis(horizontal, delta) {
   const offset = horizontal ? viewport.scrollLeft : viewport.scrollTop;
   const limit = horizontal ? viewport.scrollWidth - viewport.clientWidth : viewport.scrollHeight - viewport.clientHeight;
   return delta < 0 ? offset > 1 : offset < limit - 1;
+}
+
+const viewTouches = new Map();
+let touchPan = null;
+let touchPanFrame = 0;
+
+function trackViewTouch(event) {
+  viewTouches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+}
+
+function touchCenter() {
+  const [first, second] = viewTouches.values();
+  return { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2, span: Math.hypot(first.x - second.x, first.y - second.y) };
+}
+
+viewport.addEventListener('pointerdown', (event) => {
+  const brush = mode === 'pen' || mode === 'marker' || mode === 'erase';
+  if (event.pointerType !== 'touch' || (!touchPan && !brush && !(mode === 'read' && androidTouchZoom))) return;
+  trackViewTouch(event);
+  if (!touchPan && viewTouches.size === 2) {
+    const center = touchCenter();
+    const view = layout === 'continuous' ? continuousViews[page - 1] : single;
+    const bounds = view.sheet.getBoundingClientRect();
+    touchPan = {
+      ...center, view, left: viewport.scrollLeft, top: viewport.scrollTop, dx: 0, dy: 0,
+      scale: view.scale ?? scale,
+      anchorX: (center.x - bounds.left) / Math.max(bounds.width, 1),
+      anchorY: (center.y - bounds.top) / Math.max(bounds.height, 1),
+    };
+    swipe = null;
+    if (gesture && viewTouches.has(gesture.pointer)) cancelInkGesture();
+    for (const pointer of viewTouches.keys()) viewport.setPointerCapture(pointer);
+  }
+  if (touchPan) {
+    viewport.setPointerCapture(event.pointerId);
+    suppressPageTap = true;
+    event.stopPropagation();
+  }
+}, true);
+
+function moveTouchPan() {
+  if (touchPan.ended || viewTouches.size < 2) return;
+  const center = touchCenter();
+  const dx = touchPan.x - center.x;
+  const dy = touchPan.y - center.y;
+  const travel = Math.hypot(dx, dy);
+  const spread = Math.abs(center.span - touchPan.span);
+  if (!touchPan.kind) {
+    if (spread > Math.max(9, touchPan.span * .07) && spread > travel * .8) touchPan.kind = 'pinch';
+    else if (travel > 9) touchPan.kind = 'pan';
+    else return;
+  }
+  if (touchPan.kind === 'pinch') {
+    manualZoom = clamp(touchPan.scale * center.span / Math.max(1, touchPan.span), .2, 2.5);
+    for (const view of layout === 'continuous' ? continuousViews : [single]) applySize(view, true);
+    const bounds = touchPan.view.sheet.getBoundingClientRect();
+    viewport.scrollLeft += bounds.left + bounds.width * touchPan.anchorX - center.x;
+    viewport.scrollTop += bounds.top + bounds.height * touchPan.anchorY - center.y;
+    positionedScroll = viewport.scrollTop;
+    updateZoom();
+    return;
+  }
+  const horizontal = layout === 'horizontal';
+  const [distance, across] = horizontal ? [dx, dy] : [dy, dx];
+  if (touchPan.panAlong === undefined && Math.abs(distance) > 8 && Math.abs(distance) > Math.abs(across)) {
+    touchPan.panAlong = scrollOnAxis(horizontal, distance);
+  }
+  touchPan.dx = dx;
+  touchPan.dy = dy;
+  viewport.scrollLeft = touchPan.left + dx;
+  viewport.scrollTop = touchPan.top + dy;
+}
+
+viewport.addEventListener('pointermove', (event) => {
+  if (!viewTouches.has(event.pointerId)) return;
+  trackViewTouch(event);
+  if (!touchPan) return;
+  if (!touchPanFrame) touchPanFrame = requestAnimationFrame(() => {
+    touchPanFrame = 0;
+    if (touchPan) moveTouchPan();
+  });
+  event.stopPropagation();
+}, true);
+
+for (const type of ['pointerup', 'pointercancel']) {
+  viewport.addEventListener(type, (event) => {
+    if (!viewTouches.has(event.pointerId)) return;
+    const isPair = [...viewTouches.keys()].slice(0, 2).includes(event.pointerId);
+    if (isPair && touchPan && !touchPan.ended && type === 'pointerup') {
+      trackViewTouch(event);
+      moveTouchPan();
+    }
+    viewTouches.delete(event.pointerId);
+    if (!touchPan) return;
+    event.stopPropagation();
+    if (isPair && !touchPan.ended) {
+      touchPan.ended = true;
+      const { dx, dy, panAlong } = touchPan;
+      const [distance, across] = layout === 'horizontal' ? [dx, dy] : [dy, dx];
+      if (touchPan.kind === 'pinch') resizePage();
+      else if (type === 'pointerup' && layout !== 'continuous' && !panAlong && Math.abs(distance) >= 48 && Math.abs(distance) > 1.2 * Math.abs(across)) {
+        void goTo(page + Math.sign(distance));
+      }
+    }
+    if (!viewTouches.size) touchPan = null;
+  }, true);
 }
 
 let wheelDistance = 0;

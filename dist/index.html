@@ -31,17 +31,23 @@
     <section class="reading-area" id="reading-area" aria-label="文档阅读区">
       <div class="tool-row" id="tool-row">
         <div class="toolbar" id="annotation-toolbar" role="group" aria-label="批注工具">
-          <span id="toolbar-grip" class="toolbar-grip" title="拖动工具栏到左侧、右侧或顶部" aria-hidden="true"><span data-icon="grip"></span></span>
-          <button class="tool icon-only panel-toggle" id="toggle-pages" title="页面列表" aria-label="页面列表" aria-expanded="false"><span data-icon="layers"></span></button>
-          <button class="tool mode icon-only" data-mode="read" title="阅读 (V)" aria-label="阅读" aria-pressed="true"><span data-icon="cursor"></span></button>
-          <button class="tool mode" data-mode="pen" title="中性笔 (P)" aria-pressed="false"><span data-icon="pen"></span><span class="tool-text">中性笔</span></button>
-          <button class="tool mode" data-mode="marker" title="马克笔 (H)" aria-pressed="false"><span data-icon="marker"></span><span class="tool-text">马克笔</span></button>
-          <button class="tool mode icon-only" data-mode="erase" title="橡皮擦 (E)" aria-label="橡皮擦" aria-pressed="false"><span data-icon="eraser"></span></button>
-          <button class="tool mode icon-only" data-mode="note" title="添加笔记 (N)" aria-label="添加笔记" aria-pressed="false"><span data-icon="pin"></span></button>
-          <span class="tool-divider"></span>
-          <button class="tool icon-only" id="undo" title="撤销 (Ctrl+Z)" aria-label="撤销"><span data-icon="undo"></span></button>
-          <button class="tool icon-only" id="redo" title="重做 (Ctrl+Shift+Z)" aria-label="重做"><span data-icon="redo"></span></button>
-          <button class="tool icon-only panel-toggle" id="toggle-notes" title="笔记列表" aria-label="笔记列表" aria-expanded="false"><span data-icon="message"></span></button>
+          <div id="annotation-tools" class="toolbar-tools">
+            <span id="toolbar-grip" class="toolbar-grip" title="拖动工具栏到左侧、右侧或顶部" aria-hidden="true"><span data-icon="grip"></span></span>
+            <button class="tool icon-only panel-toggle" id="toggle-pages" title="页面列表" aria-label="页面列表" aria-expanded="false"><span data-icon="layers"></span></button>
+            <button class="tool mode icon-only" data-mode="read" title="阅读 (V)" aria-label="阅读" aria-pressed="true"><span data-icon="cursor"></span></button>
+            <button class="tool mode" data-mode="pen" title="中性笔 (P)" aria-pressed="false"><span data-icon="pen"></span><span class="tool-text">中性笔</span></button>
+            <button class="tool mode" data-mode="marker" title="马克笔 (H)" aria-pressed="false"><span data-icon="marker"></span><span class="tool-text">马克笔</span></button>
+            <button class="tool mode icon-only" data-mode="erase" title="橡皮擦 (E)" aria-label="橡皮擦" aria-pressed="false"><span data-icon="eraser"></span></button>
+            <button class="tool mode icon-only" data-mode="note" title="添加笔记 (N)" aria-label="添加笔记" aria-pressed="false"><span data-icon="pin"></span></button>
+            <span class="tool-divider"></span>
+            <button class="tool icon-only" id="undo" title="撤销 (Ctrl+Z)" aria-label="撤销"><span data-icon="undo"></span></button>
+            <button class="tool icon-only" id="redo" title="重做 (Ctrl+Shift+Z)" aria-label="重做"><span data-icon="redo"></span></button>
+            <button class="tool icon-only panel-toggle" id="toggle-notes" title="笔记列表" aria-label="笔记列表" aria-expanded="false"><span data-icon="message"></span></button>
+          </div>
+          <div class="toolbar-actions" role="group" aria-label="阅读显示">
+            <button id="toggle-toolbar" class="tool icon-only" type="button" title="隐藏工具栏 (T)" aria-label="隐藏工具栏" aria-controls="annotation-tools" aria-expanded="true"><span data-icon="toolbar"></span></button>
+            <button id="toggle-fullscreen" class="tool icon-only" type="button" title="全屏阅读 (F)" aria-label="全屏阅读" aria-pressed="false"><span data-icon="expand"></span></button>
+          </div>
         </div>
         <div id="ink-options" class="ink-options" hidden></div>
       </div>
@@ -55,7 +61,7 @@
           </div>
         </div>
       </div>
-      <div class="view-controls">
+      <div class="view-controls" id="view-controls" hidden>
         <div class="floating-controls">
           <button id="previous" class="tool icon-only" title="上一页" aria-label="上一页"><span data-icon="left"></span></button>
           <span class="pagination"><input id="page-number" inputmode="numeric" aria-label="页码"><span>/</span><span id="page-total">2</span></span>
@@ -70,18 +76,6 @@
           <button id="zoom-out" class="tool icon-only" title="缩小" aria-label="缩小"><span data-icon="minus"></span></button>
           <button id="zoom-reset" class="tool zoom" title="适应页面宽度" aria-label="适应页面宽度">100%</button>
           <button id="zoom-in" class="tool icon-only" title="放大" aria-label="放大"><span data-icon="plus"></span></button>
-        </div>
-        <div class="floating-controls display-controls" role="group" aria-label="阅读显示">
-          <button id="toggle-toolbar" class="tool icon-only" type="button" title="隐藏工具栏 (T)" aria-label="隐藏工具栏" aria-controls="tool-row" aria-expanded="true"><span data-icon="toolbar"></span></button>
-          <label class="tool icon-only toolbar-position" title="工具栏位置">
-            <span data-icon="dock-top"></span>
-            <select id="toolbar-position" aria-label="工具栏位置" aria-controls="tool-row">
-              <option value="top">工具栏在顶部</option>
-              <option value="left">工具栏在左侧</option>
-              <option value="right">工具栏在右侧</option>
-            </select>
-          </label>
-          <button id="toggle-fullscreen" class="tool icon-only" type="button" title="全屏阅读 (F)" aria-label="全屏阅读" aria-pressed="false"><span data-icon="expand"></span></button>
         </div>
       </div>
     </section>
