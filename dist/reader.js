@@ -1630,7 +1630,31 @@ function trackViewTouch(event) {
 
 function touchCenter() {
   const [first, second] = viewTouches.values();
-  return { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2, span: Math.hypot(first.x - second.x, first.y - second.y) };
+  return {
+    first, second,
+    x: (first.x + second.x) / 2,
+    y: (first.y + second.y) / 2,
+    span: Math.hypot(first.x - second.x, first.y - second.y),
+  };
+}
+
+function classifyTouchPan(start, center, travel) {
+  const firstX = center.first.x - start.first.x;
+  const firstY = center.first.y - start.first.y;
+  const secondX = center.second.x - start.second.x;
+  const secondY = center.second.y - start.second.y;
+  const firstTravel = Math.hypot(firstX, firstY);
+  const secondTravel = Math.hypot(secondX, secondY);
+  const bothMoved = Math.min(firstTravel, secondTravel) >= 4;
+  const direction = firstX * secondX + firstY * secondY;
+  if (bothMoved && direction >= .5 * firstTravel * secondTravel) {
+    return travel >= 10 ? 'pan' : undefined;
+  }
+  // Allow staggered pointer updates before interpreting a stationary finger as a pinch anchor.
+  if (!bothMoved && performance.now() - start.startedAt < 85) return;
+  const spread = Math.abs(center.span - start.span);
+  if (spread >= Math.max(14, start.span * .12) && spread > 1.7 * travel) return 'pinch';
+  if (travel >= 10) return 'pan';
 }
 
 viewport.addEventListener('pointerdown', (event) => {
@@ -1643,7 +1667,7 @@ viewport.addEventListener('pointerdown', (event) => {
     const view = layout === 'continuous' ? continuousViews[page - 1] : single;
     const bounds = view.sheet.getBoundingClientRect();
     touchPan = {
-      ...center, view, left: viewport.scrollLeft, top: viewport.scrollTop, dx: 0, dy: 0,
+      ...center, view, startedAt: performance.now(), left: viewport.scrollLeft, top: viewport.scrollTop, dx: 0, dy: 0,
       scale: view.scale ?? scale,
       anchorX: (center.x - bounds.left) / Math.max(bounds.width, 1),
       anchorY: (center.y - bounds.top) / Math.max(bounds.height, 1),
@@ -1664,13 +1688,8 @@ function moveTouchPan() {
   const center = touchCenter();
   const dx = touchPan.x - center.x;
   const dy = touchPan.y - center.y;
-  const travel = Math.hypot(dx, dy);
-  const spread = Math.abs(center.span - touchPan.span);
-  if (!touchPan.kind) {
-    if (spread > Math.max(9, touchPan.span * .07) && spread > travel * .8) touchPan.kind = 'pinch';
-    else if (travel > 9) touchPan.kind = 'pan';
-    else return;
-  }
+  touchPan.kind ??= classifyTouchPan(touchPan, center, Math.hypot(dx, dy));
+  if (!touchPan.kind) return;
   if (touchPan.kind === 'pinch') {
     manualZoom = clamp(touchPan.scale * center.span / Math.max(1, touchPan.span), .2, 2.5);
     resizeAroundPoint(touchPan.view, touchPan.anchorX, touchPan.anchorY, center.x, center.y);
