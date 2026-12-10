@@ -66,6 +66,7 @@ let page = 1;
 let pageUpdatedAt = 0;
 let scale = 1;
 let manualZoom = null;
+let pendingPageTap = null;
 let mode = 'read';
 let gesture = null;
 let undoStack = [];
@@ -216,6 +217,7 @@ function historyMove(back) {
 }
 
 function setMode(next) {
+  if (next !== mode) clearPendingPageTap();
   if (gesture) releaseGesture();
   if (next !== 'read' && annotationTools.hidden) setToolbarHidden(false);
   mode = next;
@@ -866,6 +868,7 @@ function scrollToPage(view, fraction = 0) {
 
 function updateCurrentPage(number) {
   if (number === page) return;
+  clearPendingPageTap();
   page = number;
   pageUpdatedAt = Date.now();
   updateNavigation();
@@ -1044,6 +1047,7 @@ async function openFile(file, storedRecord) {
     if (source.url) URL.revokeObjectURL(source.url);
     if (source.pdf) void source.pdf.loadingTask.destroy().catch(() => {});
     source = { ...next, id, title: file.name, file };
+    clearPendingPageTap();
     viewControls.hidden = true;
     manualZoom = null;
     undoStack = [];
@@ -1389,6 +1393,7 @@ function setToolbarHidden(hidden) {
 }
 
 function setReadingFullscreen(enabled) {
+  clearPendingPageTap();
   clearToolbarDrag();
   closeMobilePanels();
   viewControls.hidden = true;
@@ -1519,21 +1524,94 @@ $('zoom-reset').addEventListener('click', () => { manualZoom = null; resizePage(
 
 let tapStart = null;
 let suppressPageTap = false;
+const doubleTapWindow = 290;
+
+function clearPendingPageTap() {
+  if (!pendingPageTap) return;
+  clearTimeout(pendingPageTap.timer);
+  pendingPageTap = null;
+}
+
+function resizeAroundPoint(view, anchorX, anchorY, x, y) {
+  for (const item of layout === 'continuous' ? continuousViews : [single]) applySize(item, true);
+  const bounds = view.sheet.getBoundingClientRect();
+  viewport.scrollLeft += bounds.left + bounds.width * anchorX - x;
+  viewport.scrollTop += bounds.top + bounds.height * anchorY - y;
+  positionedScroll = viewport.scrollTop;
+  updateZoom();
+}
+
+function doubleTapZoom(sheet, x, y) {
+  const view = layout === 'continuous' ? continuousViews[Number(sheet.dataset.page) - 1] : single;
+  if (!view) return;
+  const bounds = sheet.getBoundingClientRect();
+  const anchorX = (x - bounds.left) / Math.max(bounds.width, 1);
+  const anchorY = (y - bounds.top) / Math.max(bounds.height, 1);
+  if (layout === 'continuous') updateCurrentPage(view.number);
+  manualZoom = manualZoom === null ? Math.min(2.5, effectiveScale(view.dimensions) * 1.8) : null;
+  resizeAroundPoint(view, anchorX, anchorY, x, y);
+  resizePage();
+}
+
+function handleAndroidPageTap(event, sheet) {
+  const { clientX: x, clientY: y } = event;
+  const number = layout === 'continuous' ? Number(sheet.dataset.page) : page;
+  const now = performance.now();
+  const previous = pendingPageTap;
+  clearPendingPageTap();
+  if (previous && previous.sheet === sheet && previous.number === number && now - previous.time <= doubleTapWindow &&
+      Math.hypot(x - previous.x, y - previous.y) <= 32) {
+    doubleTapZoom(sheet, x, y);
+    return;
+  }
+  if (previous) viewControls.hidden = !viewControls.hidden;
+  const timer = setTimeout(() => {
+    pendingPageTap = null;
+    viewControls.hidden = !viewControls.hidden;
+  }, doubleTapWindow);
+  pendingPageTap = { sheet, number, x, y, time: now, timer };
+}
+
+function pageTapAllowed(event) {
+  return !suppressPageTap && !event.target.closest('button, a, input, select, .ink') && !window.getSelection()?.toString();
+}
+
 viewport.addEventListener('pointerdown', (event) => {
   if (!event.isPrimary) return;
-  tapStart = { x: event.clientX, y: event.clientY };
+  tapStart = { x: event.clientX, y: event.clientY, time: event.timeStamp };
   suppressPageTap = false;
 }, true);
 viewport.addEventListener('pointermove', (event) => {
-  if (tapStart && Math.hypot(event.clientX - tapStart.x, event.clientY - tapStart.y) > 10) suppressPageTap = true;
+  if (tapStart && event.isPrimary && event.buttons && Math.hypot(event.clientX - tapStart.x, event.clientY - tapStart.y) > 10) {
+    suppressPageTap = true;
+    clearPendingPageTap();
+  }
 }, true);
-viewport.addEventListener('pointercancel', () => { suppressPageTap = true; }, true);
+viewport.addEventListener('pointercancel', () => {
+  suppressPageTap = true;
+  clearPendingPageTap();
+}, true);
+viewport.addEventListener('pointerup', (event) => {
+  if (!androidTouchZoom || mode !== 'read' || event.pointerType !== 'touch' || !event.isPrimary ||
+      !tapStart || event.timeStamp - tapStart.time > 430 || !pageTapAllowed(event)) return;
+  const sheet = event.target.closest('.sheet');
+  if (sheet) handleAndroidPageTap(event, sheet);
+});
 viewport.addEventListener('click', (event) => {
-  if (suppressPageTap || event.target.closest('button, a, input, select, .ink') || window.getSelection()?.toString()) return;
+  if (!pageTapAllowed(event)) return;
+  const sheet = event.target.closest('.sheet');
+  if (androidTouchZoom && mode === 'read' && sheet) {
+    if (event.pointerType !== 'touch' && !event.sourceCapabilities?.firesTouchEvents) handleAndroidPageTap(event, sheet);
+    return;
+  }
+  clearPendingPageTap();
   viewControls.hidden = !viewControls.hidden;
 });
 viewport.addEventListener('keydown', (event) => {
-  if (event.key === 'Enter' && event.target === viewport) viewControls.hidden = !viewControls.hidden;
+  if (event.key === 'Enter' && event.target === viewport) {
+    clearPendingPageTap();
+    viewControls.hidden = !viewControls.hidden;
+  }
 });
 
 function scrollOnAxis(horizontal, delta) {
@@ -1560,6 +1638,7 @@ viewport.addEventListener('pointerdown', (event) => {
   if (event.pointerType !== 'touch' || (!touchPan && !brush && !(mode === 'read' && androidTouchZoom))) return;
   trackViewTouch(event);
   if (!touchPan && viewTouches.size === 2) {
+    clearPendingPageTap();
     const center = touchCenter();
     const view = layout === 'continuous' ? continuousViews[page - 1] : single;
     const bounds = view.sheet.getBoundingClientRect();
@@ -1594,12 +1673,7 @@ function moveTouchPan() {
   }
   if (touchPan.kind === 'pinch') {
     manualZoom = clamp(touchPan.scale * center.span / Math.max(1, touchPan.span), .2, 2.5);
-    for (const view of layout === 'continuous' ? continuousViews : [single]) applySize(view, true);
-    const bounds = touchPan.view.sheet.getBoundingClientRect();
-    viewport.scrollLeft += bounds.left + bounds.width * touchPan.anchorX - center.x;
-    viewport.scrollTop += bounds.top + bounds.height * touchPan.anchorY - center.y;
-    positionedScroll = viewport.scrollTop;
-    updateZoom();
+    resizeAroundPoint(touchPan.view, touchPan.anchorX, touchPan.anchorY, center.x, center.y);
     return;
   }
   const horizontal = layout === 'horizontal';
@@ -1712,6 +1786,7 @@ viewport.addEventListener('pointercancel', () => { swipe = null; });
 
 layoutSelect.addEventListener('change', () => {
   if (!layouts.includes(layoutSelect.value) || layout === layoutSelect.value) return;
+  clearPendingPageTap();
   if (gesture) releaseGesture();
   swipe = null;
   resetWheel();
