@@ -73,10 +73,10 @@ svg { display: block; width: 19px; height: 19px; flex-shrink: 0; }
 .reading-fullscreen .page-sidebar { left: 0; }
 .reading-fullscreen .notes-sidebar { right: 0; }
 .reading-fullscreen .panel-toggle { display: inline-flex; }
-.tool-row { padding: 15px 12px 10px; display: grid; justify-items: center; gap: 7px; position: relative; z-index: 3; }
+.tool-row { padding: 15px 12px 10px; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 7px; position: relative; z-index: 3; }
 .toolbar, .floating-controls, .ink-options { display: flex; align-items: center; gap: 3px; border: 1px solid #dce4db; background: #fff; padding: 5px; border-radius: 11px; box-shadow: 0 2px 8px #293b3010; }
-.toolbar { touch-action: manipulation; }
-.toolbar-tools, .toolbar-actions { display: flex; align-items: center; gap: inherit; }
+.toolbar { max-width: 100%; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; overscroll-behavior-inline: contain; scrollbar-width: thin; scrollbar-color: #a9bead transparent; touch-action: manipulation; }
+.toolbar-tools, .toolbar-actions { display: flex; flex: 0 0 auto; align-items: center; gap: inherit; }
 .toolbar-actions { border-inline-start: 1px solid var(--faint); padding-inline-start: 4px; }
 .toolbar-collapsed .toolbar-actions { border: 0; padding: 0; }
 .tool-row.toolbar-collapsed { position: absolute; top: 0; left: 50%; transform: translateX(-50%); }
@@ -233,8 +233,8 @@ dialog textarea { width: 100%; min-height: 140px; border: 1px solid #cbd8cc; bor
   .header-library > span:last-child { display: none; }
   .primary { padding: 0 9px; }
   .tool-row { padding-inline: 3px; }
-  .toolbar { max-width: 100%; gap: 1px; padding: 4px; flex-wrap: wrap; justify-content: center; }
-  .toolbar .tool { padding: 0; width: clamp(26px, calc((100dvw - 54px) / 9), 33px); min-width: 0; }
+  .toolbar { gap: 1px; padding: 4px; }
+  .toolbar .tool { padding: 0; width: 35px; }
   .toolbar .tool-text { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .sheet-wrapper { padding-inline: 9px; }
   .floating-controls { gap: 1px; padding: 4px; max-width: calc(100% - 12px); }
@@ -263,7 +263,9 @@ body:is([data-toolbar-position="left"], [data-toolbar-position="right"]) .toolba
   justify-content: flex-start;
   width: 45px;
   max-height: calc(100% - 100px);
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-block: contain;
   scrollbar-width: none;
   padding: 4px;
 }
