@@ -1,0 +1,14 @@
+# Release packages (>100MB binaries are published via GitHub Releases, not raw git blobs)
+/releases/
+/backups/
+
+# Build caches & dependencies
+node_modules/
+**/node_modules/
+native/android/.gradle/
+native/android/app/build/
+native/android/build/
+native/android/local.properties
+.DS_Store
+__pycache__/
+*.pyc

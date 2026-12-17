@@ -9,22 +9,40 @@
   <link rel="stylesheet" href="./style.css">
   <script type="module" src="./reader.js"></script>
 </head>
-<body>
+<body data-paper="plain" data-reading-bg="botanical-fern" data-eyecare="off">
   <header class="app-header">
-    <div class="brand"><span class="brand-mark"><img src="./vebian-icon.png" alt="" width="37" height="37"></span><span>Vellan</span><span class="brand-divider"></span><span class="brand-caption">批注阅读器</span></div>
+    <div class="brand">
+      <button id="open-bookshelf" class="brand-mark-btn" type="button" title="打开书架" aria-label="打开书架" aria-controls="bookshelf-drawer" aria-expanded="false">
+        <span class="brand-mark"><img src="./vebian-icon.png" alt="" width="37" height="37"></span>
+      </button>
+      <span>Vellan</span><span class="brand-divider"></span><span class="brand-caption">批注阅读器</span>
+    </div>
     <div class="header-document"><span data-icon="file"></span><span id="document-title">阅读随笔</span><span id="file-type" class="file-type">示例</span></div>
     <div class="header-actions">
       <span id="save-status" class="save-status" role="status"><span data-icon="shield"></span><span>仅保存在本机</span></span>
-      <button id="open-library" class="secondary header-library" aria-label="资料库" title="资料库"><span data-icon="library"></span><span>资料库</span></button>
+      <div id="app-mode-switch" class="app-mode-switch" role="group" aria-label="工作模式切换">
+        <button id="mode-reading" type="button" class="mode-tab" data-app-mode="reading" aria-pressed="true"><span data-icon="book"></span><span>阅读模式</span></button>
+        <button id="mode-notebook" type="button" class="mode-tab" data-app-mode="notebook" aria-pressed="false"><span data-icon="notebook"></span><span>笔记模式</span></button>
+      </div>
       <button id="open-file" class="primary"><span data-icon="upload"></span>打开文件</button>
+      <button id="header-new-note" type="button" class="primary header-new-note" hidden><span data-icon="filePlus"></span>新建笔记</button>
       <input id="file-input" type="file" accept=".pdf,.txt,.md,.markdown,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.svg,.rdr,.yebian,image/*,application/pdf,text/plain,text/markdown" hidden>
     </div>
   </header>
 
   <main class="workspace">
     <aside class="page-sidebar" id="pages-panel" aria-label="页面列表">
-      <div class="side-top"><span data-icon="layers"></span><h2>页面</h2><span class="side-count" id="page-count">2</span></div>
+      <div class="side-top">
+        <span data-icon="layers"></span>
+        <h2>页面</h2>
+        <span class="side-count" id="page-count">2</span>
+        <button id="collapse-pages" class="tool icon-only side-collapse" type="button" title="隐藏目录侧边栏" aria-label="隐藏目录侧边栏"><span data-icon="sidebarLeft"></span></button>
+      </div>
       <nav id="page-list" class="page-list"></nav>
+      <div id="blank-page-controls" class="blank-page-controls" hidden>
+        <button id="add-blank-page" type="button" class="secondary"><span data-icon="plus"></span>新增一页</button>
+        <button id="delete-blank-page" type="button" class="tool icon-only" title="删除当前页" aria-label="删除当前页"><span data-icon="trash"></span></button>
+      </div>
       <div class="sidebar-bottom"><span data-icon="lock"></span><span>文件不会上传</span></div>
     </aside>
 
@@ -33,23 +51,64 @@
         <div class="toolbar" id="annotation-toolbar" role="group" aria-label="批注工具">
           <div id="annotation-tools" class="toolbar-tools">
             <span id="toolbar-grip" class="toolbar-grip" title="拖动工具栏到左侧、右侧或顶部" aria-hidden="true"><span data-icon="grip"></span></span>
-            <button class="tool icon-only panel-toggle" id="toggle-pages" title="页面列表" aria-label="页面列表" aria-expanded="false"><span data-icon="layers"></span></button>
-            <button class="tool mode icon-only" data-mode="read" title="阅读 (V)" aria-label="阅读" aria-pressed="true"><span data-icon="cursor"></span></button>
+            <button class="tool icon-only panel-toggle" id="toggle-pages" title="显示/隐藏目录侧边栏" aria-label="目录侧边栏" aria-expanded="true"><span data-icon="layers"></span></button>
+            <button class="tool mode icon-only" data-mode="read" title="阅读/输入 (V)" aria-label="阅读与输入" aria-pressed="true"><span data-icon="cursor"></span></button>
             <button class="tool mode" data-mode="pen" title="中性笔 (P)" aria-pressed="false"><span data-icon="pen"></span><span class="tool-text">中性笔</span></button>
+            <button class="tool mode" data-mode="pencil" title="铅笔 (C)" aria-pressed="false"><span data-icon="pencil"></span><span class="tool-text">铅笔</span></button>
             <button class="tool mode" data-mode="marker" title="马克笔 (H)" aria-pressed="false"><span data-icon="marker"></span><span class="tool-text">马克笔</span></button>
             <button class="tool mode icon-only" data-mode="erase" title="橡皮擦 (E)" aria-label="橡皮擦" aria-pressed="false"><span data-icon="eraser"></span></button>
             <button class="tool mode icon-only" data-mode="note" title="添加笔记 (N)" aria-label="添加笔记" aria-pressed="false"><span data-icon="pin"></span></button>
             <span class="tool-divider"></span>
             <button class="tool icon-only" id="undo" title="撤销 (Ctrl+Z)" aria-label="撤销"><span data-icon="undo"></span></button>
             <button class="tool icon-only" id="redo" title="重做 (Ctrl+Shift+Z)" aria-label="重做"><span data-icon="redo"></span></button>
-            <button class="tool icon-only panel-toggle" id="toggle-notes" title="笔记列表" aria-label="笔记列表" aria-expanded="false"><span data-icon="message"></span></button>
+            <button class="tool icon-only panel-toggle" id="toggle-notes" title="显示/隐藏笔记侧边栏" aria-label="笔记侧边栏" aria-expanded="true"><span data-icon="message"></span></button>
           </div>
           <div class="toolbar-actions" role="group" aria-label="阅读显示">
+            <button id="toggle-miniwin" class="tool icon-only" type="button" title="弹出小窗打开文件/笔记/图片" aria-label="小窗打开" aria-pressed="false"><span data-icon="miniwin"></span></button>
+            <button id="toggle-appearance" class="tool icon-only" type="button" title="纸张与阅读背景" aria-label="纸张与阅读背景" aria-expanded="false"><span data-icon="palette"></span></button>
+            <button id="toggle-eyecare" class="tool icon-only" type="button" title="护眼模式" aria-label="护眼模式" aria-expanded="false"><span data-icon="eye"></span></button>
             <button id="toggle-toolbar" class="tool icon-only" type="button" title="隐藏工具栏 (T)" aria-label="隐藏工具栏" aria-controls="annotation-tools" aria-expanded="true"><span data-icon="toolbar"></span></button>
+            <button id="toggle-zen" class="tool icon-only zen-toggle" type="button" title="隐藏全部 UI (U)" aria-label="隐藏全部 UI" aria-pressed="false"><span data-icon="eyeOff"></span></button>
             <button id="toggle-fullscreen" class="tool icon-only" type="button" title="全屏阅读 (F)" aria-label="全屏阅读" aria-pressed="false"><span data-icon="expand"></span></button>
           </div>
         </div>
         <div id="ink-options" class="ink-options" hidden></div>
+
+        <div id="appearance-popover" class="tool-popover" role="dialog" aria-label="纸张风格与阅读背景" hidden>
+          <div class="popover-section">
+            <div class="popover-heading"><span>笔记纸张风格</span><small>适用于空白笔记与素笺页面</small></div>
+            <div id="paper-style-grid" class="style-grid"></div>
+          </div>
+          <div class="popover-section">
+            <div class="popover-heading"><span>阅读区域背景</span><small>低饱和自然植物与动物暗纹</small></div>
+            <div id="reading-bg-grid" class="style-grid"></div>
+          </div>
+        </div>
+
+        <div id="eyecare-popover" class="tool-popover eyecare-popover" role="dialog" aria-label="护眼模式设置" hidden>
+          <div class="popover-section">
+            <div class="popover-heading"><span>科学护眼预设</span><span id="eyecare-badge" class="eyecare-badge">未开启</span></div>
+            <div id="eyecare-preset-grid" class="eyecare-presets"></div>
+          </div>
+          <div class="popover-section eyecare-sliders">
+            <label class="slider-row">
+              <span>暖光蓝光滤镜 <strong id="eyecare-warmth-value">0%</strong></span>
+              <input id="eyecare-warmth" type="range" min="0" max="50" step="2" value="0">
+            </label>
+            <label class="slider-row">
+              <span>柔和亮度 <strong id="eyecare-brightness-value">100%</strong></span>
+              <input id="eyecare-brightness" type="range" min="70" max="100" step="2" value="100">
+            </label>
+          </div>
+          <div class="popover-section eyecare-timer-row">
+            <label class="switch-row">
+              <input id="eyecare-202020" type="checkbox">
+              <span><strong>20-20-20 护眼提醒</strong><small>每 20 分钟提醒远眺 6 米外 20 秒</small></span>
+            </label>
+            <span id="eyecare-countdown" class="eyecare-countdown" hidden>20:00</span>
+          </div>
+          <p class="eyecare-science">依据视觉工效学研究：中波绿光（~555 nm）契合人眼明视觉敏感峰值以稳定瞳孔调节；暖色纸张衰减 400–480 nm 短波蓝光；20-20-20 法则（AOA）缓解睫状肌痉挛并恢复眨眼频率。</p>
+        </div>
       </div>
 
       <div id="viewport" class="viewport" tabindex="0" aria-label="页面显示区域">
@@ -78,42 +137,148 @@
           <button id="zoom-in" class="tool icon-only" title="放大" aria-label="放大"><span data-icon="plus"></span></button>
         </div>
       </div>
+      <button id="zen-reveal" class="zen-reveal" type="button" title="恢复显示界面 (U / Esc)" aria-label="恢复显示界面" hidden><span data-icon="eye"></span><span>显示界面</span></button>
     </section>
 
     <aside class="notes-sidebar" id="notes-panel" aria-label="笔记列表">
-      <div class="side-top notes-top"><span data-icon="message"></span><h2>笔记</h2><span class="side-count" id="note-count">0</span></div>
-      <button id="add-note" class="add-note"><span data-icon="plus"></span>添加位置笔记</button>
+      <div class="side-top notes-top">
+        <span data-icon="message"></span>
+        <h2>笔记</h2>
+        <span class="side-count" id="note-count">0</span>
+        <button id="collapse-notes" class="tool icon-only side-collapse" type="button" title="隐藏笔记侧边栏" aria-label="隐藏笔记侧边栏"><span data-icon="sidebarRight"></span></button>
+      </div>
+      <div class="note-primary-actions">
+        <button id="add-note" class="add-note"><span data-icon="plus"></span>添加位置笔记</button>
+        <button id="new-blank-note" type="button" class="add-note blank-note-btn"><span data-icon="filePlus"></span>新建空白笔记</button>
+      </div>
       <div class="note-transfer">
         <button id="import-notes" type="button" class="secondary"><span data-icon="upload"></span>导入笔记</button>
         <button id="export-notes" type="button" class="secondary"><span data-icon="download"></span>导出笔记</button>
         <input id="notes-input" type="file" accept=".rdr,.yebian" hidden>
       </div>
       <div id="note-list" class="note-list"></div>
+      <div id="notebook-list-wrap" class="notebook-list-wrap" hidden>
+        <div class="notebook-list-title">全部笔记本</div>
+        <div id="notebook-list" class="note-list"></div>
+      </div>
     </aside>
   </main>
 
+  <div id="eyecare-overlay" class="eyecare-overlay" aria-hidden="true"></div>
+  <div id="rest-banner" class="rest-banner" role="status" hidden>
+    <span data-icon="eye"></span>
+    <span id="rest-banner-text">已连续阅读 20 分钟 · 请远眺 6 米外放松眼睛 <strong id="rest-seconds">20</strong> 秒</span>
+    <button id="rest-dismiss" type="button" class="secondary">知道了</button>
+  </div>
   <div id="toast" class="toast" role="status" hidden></div>
   <div id="drop-cover" class="drop-cover" hidden><div><span data-icon="upload"></span><strong>松开以打开文件</strong><span>PDF、TXT、Markdown、常见图片、.rdr 笔记包</span></div></div>
 
-  <dialog id="library-dialog" class="library-dialog" aria-labelledby="library-title">
-    <div class="dialog-header library-header">
-      <div><h2 id="library-title">资料库</h2><p>文件和导入的笔记保存在当前浏览器。</p></div>
-      <button type="button" id="close-library" class="tool icon-only" aria-label="关闭资料库"><span data-icon="close"></span></button>
+  <dialog id="blank-note-dialog" aria-labelledby="blank-note-title-heading">
+    <form id="blank-note-form">
+      <div class="dialog-header">
+        <div><h2 id="blank-note-title-heading">新建空白笔记</h2><p class="package-summary">支持直接输入文字与手写批注，自动保存在本机资料库。</p></div>
+        <button type="button" id="close-blank-note" class="tool icon-only" aria-label="关闭"><span data-icon="close"></span></button>
+      </div>
+      <div class="blank-form-field">
+        <label for="blank-note-title">笔记标题</label>
+        <input id="blank-note-title" type="text" maxlength="100" required placeholder="例如：读书摘录">
+      </div>
+      <div class="blank-form-field">
+        <label for="blank-note-paper">默认纸张风格</label>
+        <select id="blank-note-paper" class="width-select"></select>
+      </div>
+      <div class="dialog-actions">
+        <div class="dialog-spacer"></div>
+        <button type="button" id="cancel-blank-note" class="secondary">取消</button>
+        <button type="submit" class="primary">创建并打开</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="bookshelf-backdrop" class="bookshelf-backdrop" hidden></div>
+  <aside id="bookshelf-drawer" class="bookshelf-drawer" role="dialog" aria-labelledby="library-title" aria-modal="false" hidden>
+    <div class="bookshelf-header">
+      <div class="bookshelf-brand">
+        <span data-icon="library"></span>
+        <div>
+          <h2 id="library-title">书架</h2>
+          <p>书籍、文档、空白笔记与封面均保存在本机。</p>
+        </div>
+      </div>
+      <button type="button" id="close-library" class="tool icon-only" aria-label="关闭书架"><span data-icon="close"></span></button>
     </div>
-    <div class="library-tools">
-      <label for="library-filter" class="sr-only">按分类筛选</label>
-      <select id="library-filter" class="width-select"></select>
-      <button type="button" id="new-category" class="secondary" aria-expanded="false"><span data-icon="plus"></span>新建分类</button>
+    <div class="bookshelf-quick-actions">
+      <button type="button" id="library-open-file" class="primary"><span data-icon="upload"></span>打开文件</button>
+      <button type="button" id="library-new-note" class="secondary"><span data-icon="filePlus"></span>新建空白笔记</button>
+    </div>
+    <div class="library-categories-bar">
+      <div id="library-categories" class="library-category-pills" role="tablist" aria-label="文档分类"></div>
+      <button type="button" id="new-category" class="secondary library-add-cat" aria-expanded="false"><span data-icon="plus"></span>新建分类</button>
     </div>
     <form id="category-form" class="category-form" hidden>
       <label for="category-name" class="sr-only">分类名称</label>
-      <input id="category-name" placeholder="分类名称" required maxlength="40">
+      <input id="category-name" placeholder="输入新分类名称" required maxlength="40">
       <button type="submit" class="primary">创建</button>
       <button type="button" id="cancel-category" class="secondary">取消</button>
     </form>
+    <div class="library-tools">
+      <label for="library-search" class="sr-only">搜索资料</label>
+      <input id="library-search" type="search" class="library-search" placeholder="搜索书架中的文件或笔记…">
+      <label for="library-sort" class="sr-only">排序方式</label>
+      <select id="library-sort" class="width-select">
+        <option value="recent">最近打开</option>
+        <option value="name">按名称</option>
+        <option value="type">按类型</option>
+      </select>
+      <div class="library-view-toggle" role="group" aria-label="显示方式">
+        <button type="button" id="library-view-list" class="tool icon-only" title="列表视图" aria-label="列表视图" aria-pressed="false"><span data-icon="list"></span></button>
+        <button type="button" id="library-view-grid" class="tool icon-only" title="封面视图" aria-label="封面视图" aria-pressed="true"><span data-icon="grid"></span></button>
+      </div>
+    </div>
     <p id="library-status" class="library-status" role="status"></p>
-    <ul id="library-files" class="library-files"></ul>
-  </dialog>
+    <div class="bookshelf-scroll">
+      <ul id="library-files" class="library-files" data-view="grid"></ul>
+    </div>
+  </aside>
+
+  <section id="mini-window" class="mini-window" role="dialog" aria-label="浮动小窗" hidden>
+    <header id="mini-header" class="mini-header" title="拖动移动小窗">
+      <span class="mini-grip" aria-hidden="true"><span data-icon="grip"></span></span>
+      <span id="mini-title" class="mini-title">小窗阅读 / 笔记</span>
+      <span id="mini-badge" class="file-type" hidden></span>
+      <div class="mini-header-actions">
+        <button type="button" id="mini-pick-shelf" class="tool icon-only" title="从书架选择文件或笔记" aria-label="从书架选择" aria-expanded="false"><span data-icon="library"></span></button>
+        <button type="button" id="mini-open-file" class="tool icon-only" title="打开本地文件/书籍/图片" aria-label="打开本地文件"><span data-icon="upload"></span></button>
+        <button type="button" id="mini-new-note" class="tool icon-only" title="小窗新建空白笔记" aria-label="小窗新建空白笔记"><span data-icon="filePlus"></span></button>
+        <button type="button" id="mini-close" class="tool icon-only" title="关闭小窗" aria-label="关闭小窗"><span data-icon="close"></span></button>
+      </div>
+      <input id="mini-file-input" type="file" accept=".pdf,.txt,.md,.markdown,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.svg,image/*,application/pdf,text/plain,text/markdown" hidden>
+    </header>
+    <div id="mini-shelf-picker" class="mini-shelf-picker" hidden>
+      <div class="mini-picker-head"><span>从书架打开到小窗</span><button type="button" id="mini-picker-close" class="tool icon-only" aria-label="关闭列表"><span data-icon="close"></span></button></div>
+      <ul id="mini-shelf-list" class="mini-shelf-list"></ul>
+    </div>
+    <div id="mini-body" class="mini-body">
+      <div class="mini-empty">
+        <span data-icon="miniwin"></span>
+        <p>在小窗中对照阅读其他书籍、PDF、图片或空白笔记</p>
+        <div class="mini-empty-actions">
+          <button type="button" id="mini-empty-shelf" class="secondary"><span data-icon="library"></span>从书架选择</button>
+          <button type="button" id="mini-empty-file" class="primary"><span data-icon="upload"></span>打开本地文件</button>
+          <button type="button" id="mini-empty-note" class="secondary"><span data-icon="filePlus"></span>新建空白笔记</button>
+        </div>
+      </div>
+    </div>
+    <footer id="mini-footer" class="mini-footer" hidden>
+      <button type="button" id="mini-prev" class="tool icon-only" title="上一页" aria-label="上一页"><span data-icon="left"></span></button>
+      <span id="mini-page-info" class="mini-page-info">1 / 1</span>
+      <button type="button" id="mini-next" class="tool icon-only" title="下一页" aria-label="下一页"><span data-icon="right"></span></button>
+      <span class="tool-divider"></span>
+      <button type="button" id="mini-zoom-out" class="tool icon-only" title="缩小" aria-label="缩小"><span data-icon="minus"></span></button>
+      <span id="mini-zoom-label" class="mini-zoom-label">100%</span>
+      <button type="button" id="mini-zoom-in" class="tool icon-only" title="放大" aria-label="放大"><span data-icon="plus"></span></button>
+    </footer>
+  </section>
 
   <dialog id="export-dialog" class="package-dialog" aria-labelledby="export-title">
     <form id="export-form">

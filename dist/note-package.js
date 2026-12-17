@@ -5,7 +5,7 @@ const headerSize = digestOffset + 32;
 const maxManifest = 16 * 1024 * 1024;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
-const labels = new Set(['PDF', 'MD', 'TXT', '图片', '示例']);
+const labels = new Set(['PDF', 'MD', 'TXT', '图片', '示例', '笔记']);
 
 export function isNotePackage(file) {
   return /\.(rdr|yebian)$/i.test(file.name);
@@ -79,7 +79,7 @@ function parseNote(note, lastPage) {
 }
 
 function parseStroke(stroke, lastPage) {
-  if (!pageInRange(stroke?.page, lastPage) || !['pen', 'marker'].includes(stroke.mode)
+  if (!pageInRange(stroke?.page, lastPage) || !['pen', 'pencil', 'marker'].includes(stroke.mode)
       || typeof stroke.color !== 'string' || !/^#[a-f\d]{6}$/i.test(stroke.color)
       || !coordinate(stroke.width) || stroke.width <= 0
       || !Array.isArray(stroke.points) || !stroke.points.length) throw invalid();
