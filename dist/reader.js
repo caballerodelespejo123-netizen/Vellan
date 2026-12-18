@@ -42,6 +42,7 @@ const icons = {
   pencil: '<path d="M17 3a2.1 2.1 0 0 1 3 3L8 18l-5 2 2-5Z"/><path d="m14 6 4 4M5 15l4 4"/>',
   book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v17H6.5A2.5 2.5 0 0 0 4 22V5.5Zm16 0A2.5 2.5 0 0 0 17.5 3H12v17h5.5a2.5 2.5 0 0 1 2.5 2V5.5Z"/>',
   notebook: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v18M12 8h4m-4 4h4m-4 4h2"/>',
+  save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8M7 3v5h8"/>',
 };
 
 function icon(name) {
@@ -240,13 +241,53 @@ function restore() {
   }
 }
 
+function setUnsavedState(dirty) {
+  $('save-now')?.classList.toggle('has-unsaved', dirty);
+  $('toolbar-save')?.classList.toggle('has-unsaved', dirty);
+}
+
 function save() {
   try {
     localStorage.setItem(storageKey(), JSON.stringify({ ...annotations, page, pageUpdatedAt }));
-    $('save-status').lastElementChild.textContent = '仅保存在本机';
+    $('save-status').lastElementChild.textContent = '已自动保存';
+    setUnsavedState(false);
+    return true;
   } catch {
     $('save-status').lastElementChild.textContent = '保存失败';
     notify('浏览器存储不可用或已满，本次修改尚未保存。');
+    return false;
+  }
+}
+
+async function saveAllNow({ silent = false } = {}) {
+  if (gesture) releaseGesture();
+  if (miniGesture) releaseMiniGesture();
+  clearTimeout(blankSaveTimer);
+  clearTimeout(miniSaveTimer);
+  const ok = save();
+  try {
+    if (source.kind === 'blank' && source.blankNote) {
+      source.blankNote.updatedAt = Date.now();
+      await library.rememberBlankNote(source.blankNote);
+      if (appMode === 'notebook') void renderNotebookList();
+    } else if (source.file) {
+      await library.remember(source.file, source.id, source.label);
+    }
+    if (miniDoc) {
+      saveMiniAnnotations();
+      if (miniDoc.kind === 'blank' && miniDoc.blankNote) {
+        miniDoc.blankNote.updatedAt = Date.now();
+        await library.rememberBlankNote(miniDoc.blankNote);
+      }
+    }
+    if (ok) {
+      const now = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      $('save-status').lastElementChild.textContent = `已保存 ${now}`;
+      setUnsavedState(false);
+      if (!silent) notify('已保存当前文档与全部手写笔记。');
+    }
+  } catch {
+    notify('保存时发生存储异常，请检查浏览器存储空间。');
   }
 }
 
@@ -1172,16 +1213,23 @@ function scheduleBlankNoteSave(documentSource) {
   }, 450);
 }
 
+function pagePaperFor(documentSource, number) {
+  return documentSource.blankNote?.pagePapers?.[number - 1]
+    || documentSource.blankNote?.paperStyle
+    || paperStyle;
+}
+
 function renderBlankPage(documentSource, number) {
-  const styleId = documentSource.blankNote?.paperStyle || paperStyle;
+  const styleId = pagePaperFor(documentSource, number);
   const pageBox = element('div', `blank-page scaled-page paper-${styleId}`);
   const editor = element('textarea', 'blank-editor');
   editor.value = documentSource.blankNote?.pages?.[number - 1] ?? '';
-  editor.placeholder = '在此直接输入文字，或点击上方「中性笔 / 马克笔」自由手写…';
+  editor.placeholder = '在此直接输入文字，或点击上方「中性笔 / 铅笔 / 马克笔」自由手写…';
   editor.setAttribute('aria-label', `第 ${number} 页空白笔记内容`);
   editor.addEventListener('input', () => {
     if (!documentSource.blankNote) return;
     documentSource.blankNote.pages[number - 1] = editor.value;
+    setUnsavedState(true);
     const item = $('page-list').children[number - 1];
     const strong = item?.querySelector('.mini-page strong');
     if (strong) strong.textContent = editor.value.trim().slice(0, 16) || '空白页';
@@ -1192,7 +1240,7 @@ function renderBlankPage(documentSource, number) {
 }
 
 function renderBlankExportPage(documentSource, number) {
-  const styleId = documentSource.blankNote?.paperStyle || paperStyle;
+  const styleId = pagePaperFor(documentSource, number);
   const article = element('article', `blank-page scaled-page paper-${styleId}`);
   const text = documentSource.blankNote?.pages?.[number - 1] ?? '';
   for (const line of text.split(/\r\n|\r|\n/)) {
@@ -1683,6 +1731,7 @@ async function openFile(file, storedRecord) {
     if (source.pdf) void source.pdf.loadingTask.destroy().catch(() => {});
     source = { ...next, id, title: file.name, file };
     $('blank-page-controls').hidden = true;
+    $('blank-toolbar-group').hidden = true;
     clearPendingPageTap();
     viewControls.hidden = true;
     manualZoom = null;
@@ -1728,10 +1777,15 @@ async function openBlankNote(blankNote) {
   if (source.url) URL.revokeObjectURL(source.url);
   if (source.pdf) void source.pdf.loadingTask.destroy().catch(() => {});
   const pages = Array.isArray(blankNote.pages) && blankNote.pages.length ? [...blankNote.pages] : [''];
+  const defaultStyle = blankNote.paperStyle || paperStyle;
+  const pagePapers = Array.isArray(blankNote.pagePapers) && blankNote.pagePapers.length === pages.length
+    ? [...blankNote.pagePapers]
+    : pages.map(() => defaultStyle);
   const normalized = {
     id: blankNote.id,
     title: blankNote.title || '未命名笔记',
-    paperStyle: blankNote.paperStyle || paperStyle,
+    paperStyle: defaultStyle,
+    pagePapers,
     pages,
     updatedAt: Date.now(),
   };
@@ -1745,6 +1799,7 @@ async function openBlankNote(blankNote) {
   };
   setPaperStyle(normalized.paperStyle, { skipBlankSave: true });
   $('blank-page-controls').hidden = false;
+  $('blank-toolbar-group').hidden = false;
   $('delete-blank-page').disabled = source.count <= 1;
   clearPendingPageTap();
   viewControls.hidden = true;
@@ -1789,23 +1844,47 @@ $('blank-note-form').addEventListener('submit', async (event) => {
   notify('已创建空白笔记，可直接输入文字或切换笔刷手写。');
 });
 
-$('add-blank-page').addEventListener('click', async () => {
+function ensureBlankPagePapers() {
+  if (source.kind !== 'blank') return [];
+  const bn = source.blankNote;
+  if (!Array.isArray(bn.pagePapers) || bn.pagePapers.length !== bn.pages.length) {
+    bn.pagePapers = bn.pages.map((_, idx) => bn.pagePapers?.[idx] || bn.paperStyle || paperStyle);
+  }
+  return bn.pagePapers;
+}
+
+async function insertBlankPage(insertIndex, initialText = '', initialPaper = null) {
   if (source.kind !== 'blank') return;
-  source.blankNote.pages.push('');
-  source.count = source.blankNote.pages.length;
+  const bn = source.blankNote;
+  const papers = ensureBlankPagePapers();
+  const idx = clamp(insertIndex, 0, bn.pages.length);
+  const styleToUse = initialPaper || bn.paperStyle || paperStyle;
+  bn.pages.splice(idx, 0, initialText);
+  papers.splice(idx, 0, styleToUse);
+  source.count = bn.pages.length;
+  const shiftFrom = idx + 1;
+  annotations = {
+    strokes: annotations.strokes.map((s) => (s.page >= shiftFrom ? { ...s, page: s.page + 1 } : s)),
+    notes: annotations.notes.map((n) => (n.page >= shiftFrom ? { ...n, page: n.page + 1 } : n)),
+  };
   $('delete-blank-page').disabled = source.count <= 1;
-  void library.rememberBlankNote(source.blankNote);
+  save();
+  void library.rememberBlankNote(bn);
   renderPageList();
   if (layout === 'continuous') buildStack();
-  await goTo(source.count);
-});
+  await goTo(idx + 1);
+  if (appMode === 'notebook') void renderNotebookList();
+}
 
-$('delete-blank-page').addEventListener('click', async () => {
-  if (source.kind !== 'blank' || source.count <= 1) return;
-  if (!window.confirm(`删除第 ${page} 页及其手写和位置笔记？`)) return;
+async function deleteCurrentBlankPage() {
+  if (source.kind !== 'blank' || source.count <= 1) return false;
+  if (!window.confirm(`删除第 ${page} 页及其手写和位置笔记？`)) return false;
   const removed = page;
-  source.blankNote.pages.splice(removed - 1, 1);
-  source.count = source.blankNote.pages.length;
+  const bn = source.blankNote;
+  const papers = ensureBlankPagePapers();
+  bn.pages.splice(removed - 1, 1);
+  papers.splice(removed - 1, 1);
+  source.count = bn.pages.length;
   const nextStrokes = annotations.strokes
     .filter((s) => s.page !== removed)
     .map((s) => (s.page > removed ? { ...s, page: s.page - 1 } : s));
@@ -1816,11 +1895,120 @@ $('delete-blank-page').addEventListener('click', async () => {
   page = Math.min(removed, source.count);
   $('delete-blank-page').disabled = source.count <= 1;
   save();
-  void library.rememberBlankNote(source.blankNote);
+  void library.rememberBlankNote(bn);
   renderPageList();
   if (layout === 'continuous') buildStack();
   await showPage();
+  if (appMode === 'notebook') void renderNotebookList();
+  return true;
+}
+
+async function moveCurrentBlankPage(delta) {
+  if (source.kind !== 'blank') return;
+  const target = page + delta;
+  if (target < 1 || target > source.count) return;
+  const bn = source.blankNote;
+  const papers = ensureBlankPagePapers();
+  const a = page - 1;
+  const b = target - 1;
+  [bn.pages[a], bn.pages[b]] = [bn.pages[b], bn.pages[a]];
+  [papers[a], papers[b]] = [papers[b], papers[a]];
+  const swapPage = (p) => (p === page ? target : p === target ? page : p);
+  annotations = {
+    strokes: annotations.strokes.map((s) => ({ ...s, page: swapPage(s.page) })),
+    notes: annotations.notes.map((n) => ({ ...n, page: swapPage(n.page) })),
+  };
+  page = target;
+  save();
+  void library.rememberBlankNote(bn);
+  renderPageList();
+  if (layout === 'continuous') buildStack();
+  await showPage();
+}
+
+const pageEditDialog = $('page-edit-dialog');
+function syncPageEditDialog() {
+  if (source.kind !== 'blank') return;
+  $('page-edit-location').textContent = `第 ${page} / ${source.count} 页`;
+  $('edit-note-title').value = source.blankNote.title || source.title;
+  const select = $('edit-page-paper');
+  select.replaceChildren(...paperStyles.map((item) => new Option(item.label, item.id)));
+  select.value = pagePaperFor(source, page);
+  $('page-move-up').disabled = page <= 1;
+  $('page-move-down').disabled = page >= source.count;
+  $('page-delete-cur').disabled = source.count <= 1;
+}
+
+function openPageEditDialog() {
+  if (source.kind !== 'blank') return;
+  closeMobilePanels();
+  closePopovers();
+  syncPageEditDialog();
+  pageEditDialog.showModal();
+}
+
+$('add-blank-page').addEventListener('click', () => void insertBlankPage(source.count));
+$('toolbar-add-page').addEventListener('click', () => void insertBlankPage(page));
+$('edit-blank-page').addEventListener('click', openPageEditDialog);
+$('toolbar-edit-page').addEventListener('click', openPageEditDialog);
+$('delete-blank-page').addEventListener('click', () => void deleteCurrentBlankPage());
+
+for (const id of ['close-page-edit', 'cancel-page-edit']) {
+  $(id).addEventListener('click', () => pageEditDialog.close());
+}
+$('page-insert-after').addEventListener('click', async () => {
+  await insertBlankPage(page);
+  syncPageEditDialog();
+  notify(`已在第 ${page} 页插入新空白页。`);
 });
+$('page-append-end').addEventListener('click', async () => {
+  await insertBlankPage(source.count);
+  syncPageEditDialog();
+  notify(`已在末尾新建第 ${page} 页。`);
+});
+$('page-duplicate').addEventListener('click', async () => {
+  if (source.kind !== 'blank') return;
+  const text = source.blankNote.pages[page - 1] ?? '';
+  const style = pagePaperFor(source, page);
+  await insertBlankPage(page, text, style);
+  syncPageEditDialog();
+  notify(`已复制当前页为第 ${page} 页。`);
+});
+$('page-clear-ink').addEventListener('click', () => {
+  if (!window.confirm(`清空第 ${page} 页的全部手写笔迹？（可通过撤销恢复）`)) return;
+  commit({ ...annotations, strokes: annotations.strokes.filter((s) => s.page !== page) });
+  notify(`已清空第 ${page} 页手写笔迹。`);
+});
+$('page-move-up').addEventListener('click', async () => {
+  await moveCurrentBlankPage(-1);
+  syncPageEditDialog();
+});
+$('page-move-down').addEventListener('click', async () => {
+  await moveCurrentBlankPage(1);
+  syncPageEditDialog();
+});
+$('page-delete-cur').addEventListener('click', async () => {
+  if (await deleteCurrentBlankPage()) syncPageEditDialog();
+});
+$('page-edit-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (source.kind !== 'blank') return;
+  const nextTitle = $('edit-note-title').value.trim() || '未命名笔记';
+  const nextPaper = $('edit-page-paper').value || paperStyle;
+  const papers = ensureBlankPagePapers();
+  source.blankNote.title = nextTitle;
+  source.title = nextTitle;
+  papers[page - 1] = nextPaper;
+  $('document-title').textContent = nextTitle;
+  $('document-title').title = nextTitle;
+  pageEditDialog.close();
+  await saveAllNow({ silent: true });
+  await showPage({ resetScroll: false });
+  notify('页面设置已保存。');
+});
+
+$('save-now').addEventListener('click', () => void saveAllNow());
+$('toolbar-save').addEventListener('click', () => void saveAllNow());
 
 const library = createLibrary({
   openFile,
@@ -1882,6 +2070,7 @@ async function openDemoDocument() {
   if (source.pdf) void source.pdf.loadingTask.destroy().catch(() => {});
   source = demo;
   $('blank-page-controls').hidden = true;
+  $('blank-toolbar-group').hidden = true;
   clearPendingPageTap();
   viewControls.hidden = true;
   manualZoom = null;
@@ -2234,6 +2423,7 @@ function updateMiniFooter() {
   $('mini-page-info').textContent = `${miniPageNum} / ${miniDoc.count}`;
   $('mini-prev').disabled = miniPageNum <= 1;
   $('mini-next').disabled = miniPageNum >= miniDoc.count;
+  $('mini-add-page').hidden = miniDoc.kind !== 'blank';
   $('mini-zoom-label').textContent = `${Math.round(miniZoom * 100)}%`;
   $('mini-zoom-out').disabled = miniZoom <= 0.5;
   $('mini-zoom-in').disabled = miniZoom >= 2.2;
@@ -2441,6 +2631,25 @@ for (const id of ['mini-new-note', 'mini-empty-note']) {
     await openBlankInMiniWindow(note);
   });
 }
+$('mini-save').addEventListener('click', () => void saveAllNow());
+$('mini-add-page').addEventListener('click', async () => {
+  if (!miniDoc || miniDoc.kind !== 'blank') return;
+  miniDoc.blankNote.pages.push('');
+  if (Array.isArray(miniDoc.blankNote.pagePapers)) {
+    miniDoc.blankNote.pagePapers.push(miniDoc.blankNote.paperStyle || paperStyle);
+  }
+  miniDoc.count = miniDoc.blankNote.pages.length;
+  miniPageNum = miniDoc.count;
+  void library.rememberBlankNote(miniDoc.blankNote);
+  if (source.kind === 'blank' && source.id === miniDoc.id) {
+    source.blankNote.pages = [...miniDoc.blankNote.pages];
+    source.count = source.blankNote.pages.length;
+    $('delete-blank-page').disabled = source.count <= 1;
+    renderPageList();
+  }
+  await renderMiniContent();
+  notify(`小窗笔记已新增第 ${miniPageNum} 页。`);
+});
 $('mini-prev').addEventListener('click', () => {
   if (!miniDoc || miniPageNum <= 1) return;
   miniPageNum--;
@@ -2824,6 +3033,9 @@ function setPaperStyle(next, { skipBlankSave = false } = {}) {
   });
   if (source.kind === 'blank' && !skipBlankSave) {
     source.blankNote.paperStyle = next;
+    const papers = ensureBlankPagePapers();
+    papers[page - 1] = next;
+    setUnsavedState(true);
     scheduleBlankNoteSave(source);
   }
 }
@@ -3590,7 +3802,7 @@ window.addEventListener('drop', (event) => {
   event.preventDefault();
   dragDepth = 0;
   $('drop-cover').hidden = true;
-  if (!noteDialog.open && !blankNoteDialog.open && !library.isOpen && !exportDialog.open && !importPreview.open) void openFile(event.dataTransfer.files[0]);
+  if (!noteDialog.open && !blankNoteDialog.open && !pageEditDialog.open && !library.isOpen && !exportDialog.open && !importPreview.open) void openFile(event.dataTransfer.files[0]);
 });
 
 document.addEventListener('keydown', (event) => {
@@ -3602,7 +3814,12 @@ document.addEventListener('keydown', (event) => {
     library.close();
     return;
   }
-  if (noteDialog.open || blankNoteDialog.open || library.isOpen || exportDialog.open || importPreview.open || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName) || event.target.isContentEditable) return;
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+    event.preventDefault();
+    void saveAllNow();
+    return;
+  }
+  if (noteDialog.open || blankNoteDialog.open || pageEditDialog.open || library.isOpen || exportDialog.open || importPreview.open || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName) || event.target.isContentEditable) return;
   const key = event.key.toLowerCase();
   if ((event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y')) {
     event.preventDefault();

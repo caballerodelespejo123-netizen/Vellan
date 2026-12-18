@@ -20,6 +20,7 @@
     <div class="header-document"><span data-icon="file"></span><span id="document-title">阅读随笔</span><span id="file-type" class="file-type">示例</span></div>
     <div class="header-actions">
       <span id="save-status" class="save-status" role="status"><span data-icon="shield"></span><span>仅保存在本机</span></span>
+      <button id="save-now" type="button" class="secondary save-btn" title="保存当前笔记与批注 (Ctrl+S)" aria-label="保存"><span data-icon="save"></span><span>保存</span></button>
       <div id="app-mode-switch" class="app-mode-switch" role="group" aria-label="工作模式切换">
         <button id="mode-reading" type="button" class="mode-tab" data-app-mode="reading" aria-pressed="true"><span data-icon="book"></span><span>阅读模式</span></button>
         <button id="mode-notebook" type="button" class="mode-tab" data-app-mode="notebook" aria-pressed="false"><span data-icon="notebook"></span><span>笔记模式</span></button>
@@ -40,7 +41,8 @@
       </div>
       <nav id="page-list" class="page-list"></nav>
       <div id="blank-page-controls" class="blank-page-controls" hidden>
-        <button id="add-blank-page" type="button" class="secondary"><span data-icon="plus"></span>新增一页</button>
+        <button id="add-blank-page" type="button" class="secondary"><span data-icon="plus"></span>新建页</button>
+        <button id="edit-blank-page" type="button" class="tool icon-only" title="编辑页面与排序" aria-label="编辑页面与排序"><span data-icon="edit"></span></button>
         <button id="delete-blank-page" type="button" class="tool icon-only" title="删除当前页" aria-label="删除当前页"><span data-icon="trash"></span></button>
       </div>
       <div class="sidebar-bottom"><span data-icon="lock"></span><span>文件不会上传</span></div>
@@ -61,6 +63,12 @@
             <span class="tool-divider"></span>
             <button class="tool icon-only" id="undo" title="撤销 (Ctrl+Z)" aria-label="撤销"><span data-icon="undo"></span></button>
             <button class="tool icon-only" id="redo" title="重做 (Ctrl+Shift+Z)" aria-label="重做"><span data-icon="redo"></span></button>
+            <button class="tool icon-only save-tool" id="toolbar-save" title="保存批注与笔记 (Ctrl+S)" aria-label="保存"><span data-icon="save"></span></button>
+            <span id="blank-toolbar-group" class="blank-toolbar-group" hidden>
+              <span class="tool-divider"></span>
+              <button class="tool" id="toolbar-add-page" type="button" title="新建空白页" aria-label="新建空白页"><span data-icon="plus"></span><span class="tool-text">新建页</span></button>
+              <button class="tool" id="toolbar-edit-page" type="button" title="编辑当前页面（标题/纸张/排序/清空）" aria-label="编辑页面"><span data-icon="edit"></span><span class="tool-text">编辑页</span></button>
+            </span>
             <button class="tool icon-only panel-toggle" id="toggle-notes" title="显示/隐藏笔记侧边栏" aria-label="笔记侧边栏" aria-expanded="true"><span data-icon="message"></span></button>
           </div>
           <div class="toolbar-actions" role="group" aria-label="阅读显示">
@@ -195,6 +203,40 @@
     </form>
   </dialog>
 
+  <dialog id="page-edit-dialog" aria-labelledby="page-edit-heading">
+    <form id="page-edit-form">
+      <div class="dialog-header">
+        <div>
+          <span id="page-edit-location" class="note-location">第 1 / 1 页</span>
+          <h2 id="page-edit-heading">编辑手写笔记页面</h2>
+        </div>
+        <button type="button" id="close-page-edit" class="tool icon-only" aria-label="关闭"><span data-icon="close"></span></button>
+      </div>
+      <div class="blank-form-field">
+        <label for="edit-note-title">笔记本标题</label>
+        <input id="edit-note-title" type="text" maxlength="100" required>
+      </div>
+      <div class="blank-form-field">
+        <label for="edit-page-paper">当前页纸张风格</label>
+        <select id="edit-page-paper" class="width-select"></select>
+      </div>
+      <div class="page-edit-grid">
+        <button type="button" id="page-insert-after" class="secondary"><span data-icon="plus"></span>在当前页后插入</button>
+        <button type="button" id="page-append-end" class="secondary"><span data-icon="filePlus"></span>在末尾新建页</button>
+        <button type="button" id="page-duplicate" class="secondary"><span data-icon="layers"></span>复制当前页</button>
+        <button type="button" id="page-clear-ink" class="secondary"><span data-icon="eraser"></span>清空本页手写</button>
+        <button type="button" id="page-move-up" class="secondary"><span data-icon="left"></span>前移一页</button>
+        <button type="button" id="page-move-down" class="secondary"><span data-icon="right"></span>后移一页</button>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" id="page-delete-cur" class="danger"><span data-icon="trash"></span>删除此页</button>
+        <div class="dialog-spacer"></div>
+        <button type="button" id="cancel-page-edit" class="secondary">关闭</button>
+        <button type="submit" class="primary">保存页面设置</button>
+      </div>
+    </form>
+  </dialog>
+
   <div id="bookshelf-backdrop" class="bookshelf-backdrop" hidden></div>
   <aside id="bookshelf-drawer" class="bookshelf-drawer" role="dialog" aria-labelledby="library-title" aria-modal="false" hidden>
     <div class="bookshelf-header">
@@ -247,6 +289,7 @@
       <span id="mini-title" class="mini-title">小窗阅读 / 笔记</span>
       <span id="mini-badge" class="file-type" hidden></span>
       <div class="mini-header-actions">
+        <button type="button" id="mini-save" class="tool icon-only" title="保存小窗笔记与批注" aria-label="保存小窗"><span data-icon="save"></span></button>
         <button type="button" id="mini-pick-shelf" class="tool icon-only" title="从书架选择文件或笔记" aria-label="从书架选择" aria-expanded="false"><span data-icon="library"></span></button>
         <button type="button" id="mini-open-file" class="tool icon-only" title="打开本地文件/书籍/图片" aria-label="打开本地文件"><span data-icon="upload"></span></button>
         <button type="button" id="mini-new-note" class="tool icon-only" title="小窗新建空白笔记" aria-label="小窗新建空白笔记"><span data-icon="filePlus"></span></button>
@@ -273,6 +316,7 @@
       <button type="button" id="mini-prev" class="tool icon-only" title="上一页" aria-label="上一页"><span data-icon="left"></span></button>
       <span id="mini-page-info" class="mini-page-info">1 / 1</span>
       <button type="button" id="mini-next" class="tool icon-only" title="下一页" aria-label="下一页"><span data-icon="right"></span></button>
+      <button type="button" id="mini-add-page" class="tool icon-only" title="小窗笔记新增一页" aria-label="新增一页" hidden><span data-icon="plus"></span></button>
       <span class="tool-divider"></span>
       <button type="button" id="mini-zoom-out" class="tool icon-only" title="缩小" aria-label="缩小"><span data-icon="minus"></span></button>
       <span id="mini-zoom-label" class="mini-zoom-label">100%</span>
