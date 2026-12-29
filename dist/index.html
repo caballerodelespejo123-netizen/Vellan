@@ -27,7 +27,7 @@
       </div>
       <button id="open-file" class="primary"><span data-icon="upload"></span>打开文件</button>
       <button id="header-new-note" type="button" class="primary header-new-note" hidden><span data-icon="filePlus"></span>新建笔记</button>
-      <input id="file-input" type="file" accept=".pdf,.txt,.md,.markdown,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.svg,.rdr,.yebian,image/*,application/pdf,text/plain,text/markdown" hidden>
+      <input id="file-input" type="file" accept=".pdf,.epub,.mobi,.prc,.azw,.docx,.txt,.md,.markdown,.html,.htm,.xhtml,.fb2,.rtf,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.svg,.rdr,.yebian,image/*,application/pdf,application/epub+zip,text/plain,text/markdown,text/html" hidden>
     </div>
   </header>
 
@@ -179,7 +179,7 @@
     <button id="rest-dismiss" type="button" class="secondary">知道了</button>
   </div>
   <div id="toast" class="toast" role="status" hidden></div>
-  <div id="drop-cover" class="drop-cover" hidden><div><span data-icon="upload"></span><strong>松开以打开文件</strong><span>PDF、TXT、Markdown、常见图片、.rdr 笔记包</span></div></div>
+  <div id="drop-cover" class="drop-cover" hidden><div><span data-icon="upload"></span><strong>松开以打开文件</strong><span>PDF、EPUB、MOBI、DOCX、TXT、Markdown、HTML、RTF、图片、.rdr 笔记包</span></div></div>
 
   <dialog id="blank-note-dialog" aria-labelledby="blank-note-title-heading">
     <form id="blank-note-form">
@@ -295,7 +295,7 @@
         <button type="button" id="mini-new-note" class="tool icon-only" title="小窗新建空白笔记" aria-label="小窗新建空白笔记"><span data-icon="filePlus"></span></button>
         <button type="button" id="mini-close" class="tool icon-only" title="关闭小窗" aria-label="关闭小窗"><span data-icon="close"></span></button>
       </div>
-      <input id="mini-file-input" type="file" accept=".pdf,.txt,.md,.markdown,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.svg,image/*,application/pdf,text/plain,text/markdown" hidden>
+      <input id="mini-file-input" type="file" accept=".pdf,.epub,.mobi,.prc,.azw,.docx,.txt,.md,.markdown,.html,.htm,.xhtml,.fb2,.rtf,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.svg,image/*,application/pdf,application/epub+zip,text/plain,text/markdown,text/html" hidden>
     </header>
     <div id="mini-shelf-picker" class="mini-shelf-picker" hidden>
       <div class="mini-picker-head"><span>从书架打开到小窗</span><button type="button" id="mini-picker-close" class="tool icon-only" aria-label="关闭列表"><span data-icon="close"></span></button></div>

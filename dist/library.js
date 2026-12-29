@@ -75,8 +75,8 @@ function make(tag, className, text) {
 function coverTone(record) {
   if (record.blankNote) return 'note';
   const label = (record.label || '').toUpperCase();
-  if (label === 'PDF') return 'pdf';
-  if (label === 'MD' || label === 'TXT') return 'text';
+  if (label === 'PDF' || label === 'EPUB' || label === 'MOBI' || label === 'FB2') return 'pdf';
+  if (label === 'MD' || label === 'TXT' || label === 'DOCX' || label === 'HTML' || label === 'RTF') return 'text';
   if (record.label === '图片') return 'image';
   return 'default';
 }

@@ -1,6 +1,7 @@
 import { createLibrary } from './library.js';
 import { decodeNotePackage, digest, encodeNotePackage, hex, isNotePackage, mergeNotePackage, newAnnotationId, packageDownloadName } from './note-package.js';
 import { exportAnnotatedPdf, paintTextPage } from './pdf-export.js';
+import { decodeSmartText, parseDocx, parseEpub, parseHtmlDocument, parseMobi, parseRtf } from './doc-parsers.js';
 
 const $ = (id) => document.getElementById(id);
 const icons = {
@@ -99,6 +100,7 @@ const sheet = $('sheet');
 const viewport = $('viewport');
 const androidTouchZoom = /Android/i.test(navigator.userAgent);
 viewport.classList.toggle('touch-zoom', androidTouchZoom);
+document.body.classList.toggle('android-power-opt', androidTouchZoom);
 const readingArea = $('reading-area');
 const toolRow = $('tool-row');
 const toolbar = $('annotation-toolbar');
@@ -432,7 +434,9 @@ function effectiveScale(dimensions) {
 }
 
 function pixels(width, height, maxPixels) {
-  return Math.min(devicePixelRatio || 1, 2.5, Math.sqrt(maxPixels / (width * height)));
+  const capDpr = androidTouchZoom ? 1.75 : 2.5;
+  const capPixels = androidTouchZoom ? Math.round(maxPixels * 0.5) : maxPixels;
+  return Math.min(devicePixelRatio || 1, capDpr, Math.sqrt(capPixels / (width * height)));
 }
 
 function applySize(view, preview = false) {
@@ -640,15 +644,42 @@ function drawStroke(ink, inkContext, stroke) {
   inkContext.restore();
 }
 
+let inkCacheVersion = 0;
+function invalidateInkCache() {
+  inkCacheVersion++;
+}
+
 function drawInk(view) {
   const { ink, number } = view;
   if (!ink) return;
   const context = ink.getContext('2d');
+  const activeStroke = gesture?.view === view ? gesture.stroke : null;
+
+  // During active handwriting, cache committed strokes offscreen so each frame only blits + draws 1 active stroke.
+  if (activeStroke && ink.width > 0 && ink.height > 0) {
+    const cacheKey = `${source.id}:${number}:${ink.width}x${ink.height}:${inkCacheVersion}:${annotations.strokes.length}`;
+    if (!view.inkCache || view.inkCacheKey !== cacheKey) {
+      if (!view.inkCache) view.inkCache = document.createElement('canvas');
+      if (view.inkCache.width !== ink.width) view.inkCache.width = ink.width;
+      if (view.inkCache.height !== ink.height) view.inkCache.height = ink.height;
+      const cacheCtx = view.inkCache.getContext('2d');
+      cacheCtx.clearRect(0, 0, ink.width, ink.height);
+      for (const stroke of annotations.strokes) {
+        if (stroke.page === number) drawStroke(ink, cacheCtx, stroke);
+      }
+      view.inkCacheKey = cacheKey;
+    }
+    context.clearRect(0, 0, ink.width, ink.height);
+    context.drawImage(view.inkCache, 0, 0);
+    drawStroke(ink, context, activeStroke);
+    return;
+  }
+
   context.clearRect(0, 0, ink.width, ink.height);
   for (const stroke of annotations.strokes) {
     if (stroke.page === number) drawStroke(ink, context, stroke);
   }
-  if (gesture?.view === view && gesture.stroke) drawStroke(ink, context, gesture.stroke);
+  view.inkCacheKey = '';
 }
 
 function position(event, ink) {
@@ -1153,6 +1184,7 @@ function editNote(note) {
 }
 
 function refreshAnnotations() {
+  invalidateInkCache();
   for (const view of layout === 'continuous' ? visibleViews : [single]) {
     drawInk(view);
     renderPins(view);
@@ -1468,7 +1500,8 @@ function unmountPage(view) {
   cancelPageRender(view);
   visibleViews.delete(view);
   view.sheet.replaceChildren();
-  view.content = view.ink = view.pins = view.ready = null;
+  if (view.inkCache) view.inkCache.width = view.inkCache.height = 0;
+  view.content = view.ink = view.inkCache = view.pins = view.ready = null;
 }
 
 function mountPage(view) {
@@ -1518,6 +1551,12 @@ function scrollToPage(view, fraction = 0) {
   positionedScroll = viewport.scrollTop;
 }
 
+let pageSaveTimer = 0;
+function schedulePageSave() {
+  clearTimeout(pageSaveTimer);
+  pageSaveTimer = setTimeout(() => save(), 600);
+}
+
 function updateCurrentPage(number) {
   if (number === page) return;
   clearPendingPageTap();
@@ -1525,7 +1564,7 @@ function updateCurrentPage(number) {
   pageUpdatedAt = Date.now();
   updateNavigation();
   updateZoom();
-  save();
+  schedulePageSave();
 }
 
 let scrollFrame = 0;
@@ -1672,6 +1711,18 @@ function generateImageCover(picture) {
   }
 }
 
+async function parseRichDocument(ext, file, data) {
+  if (ext === 'epub' || file.type === 'application/epub+zip') return parseEpub(data);
+  if (ext === 'mobi' || ext === 'prc' || ext === 'azw') return parseMobi(data);
+  if (ext === 'docx') return parseDocx(data);
+  if (ext === 'html' || ext === 'htm' || ext === 'xhtml' || file.type === 'text/html') return parseHtmlDocument(data, false);
+  if (ext === 'fb2') return parseHtmlDocument(data, true);
+  if (ext === 'rtf') return parseRtf(data);
+  return null;
+}
+
+const richDocExts = new Set(['epub', 'mobi', 'prc', 'azw', 'docx', 'html', 'htm', 'xhtml', 'fb2', 'rtf']);
+
 async function openFile(file, storedRecord) {
   if (!file) return;
   if (!storedRecord && isNotePackage(file)) {
@@ -1682,10 +1733,11 @@ async function openFile(file, storedRecord) {
   if (openingTask) void openingTask.destroy().catch(() => {});
   const ext = file.name.split('.').pop().toLowerCase();
   const isPdf = ext === 'pdf' || file.type === 'application/pdf';
-  const isText = ['txt', 'md', 'markdown'].includes(ext) || file.type === 'text/plain';
+  const isRichDoc = richDocExts.has(ext) || file.type === 'application/epub+zip' || file.type === 'text/html';
+  const isText = ['txt', 'md', 'markdown'].includes(ext) || file.type === 'text/plain' || file.type === 'text/markdown';
   const isImage = file.type.startsWith('image/') || ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif', 'svg'].includes(ext);
-  if (!isPdf && !isText && !isImage) {
-    notify('支持 PDF、TXT、Markdown、常见图片及 .rdr 笔记包。');
+  if (!isPdf && !isRichDoc && !isText && !isImage) {
+    notify('支持 PDF、EPUB、MOBI、DOCX、TXT、Markdown、HTML、RTF、FB2、图片及 .rdr 笔记包。');
     return;
   }
   notify('正在打开文件…', 18000);
@@ -1716,9 +1768,14 @@ async function openFile(file, storedRecord) {
         URL.revokeObjectURL(url);
         throw error;
       }
+    } else if (isRichDoc) {
+      const parsed = await parseRichDocument(ext, file, data);
+      if (request !== openRevision) return;
+      cover = parsed.cover ?? null;
+      next = { kind: 'text', count: parsed.pages.length, label: parsed.label, pages: parsed.pages };
     } else {
       const markdown = ext !== 'txt' && ['md', 'markdown'].includes(ext);
-      const pages = parseText(new TextDecoder().decode(data), markdown);
+      const pages = parseText(decodeSmartText(data), markdown);
       next = { kind: 'text', count: pages.length, label: markdown ? 'MD' : 'TXT', pages };
     }
     if (request !== openRevision) {
@@ -1755,7 +1812,7 @@ async function openFile(file, storedRecord) {
     return true;
   } catch (error) {
     if (request !== openRevision) return;
-    notify(error?.name === 'PasswordException' ? '暂不支持打开需要密码的 PDF。' : '无法打开文件，请确认文件完整且格式受支持。', 5000);
+    notify(error?.name === 'PasswordException' ? '暂不支持打开需要密码的 PDF。' : (error?.message || '无法打开文件，请确认文件完整且格式受支持。'), 5000);
   }
 }
 
@@ -2506,10 +2563,11 @@ async function openFileInMiniWindow(file, { saveToShelf = true, id: knownId = nu
   $('mini-pick-shelf').setAttribute('aria-expanded', 'false');
   const ext = file.name.split('.').pop().toLowerCase();
   const isPdf = ext === 'pdf' || file.type === 'application/pdf';
-  const isText = ['txt', 'md', 'markdown'].includes(ext) || file.type === 'text/plain';
+  const isRichDoc = richDocExts.has(ext) || file.type === 'application/epub+zip' || file.type === 'text/html';
+  const isText = ['txt', 'md', 'markdown'].includes(ext) || file.type === 'text/plain' || file.type === 'text/markdown';
   const isImage = file.type.startsWith('image/') || ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif', 'svg'].includes(ext);
-  if (!isPdf && !isText && !isImage) {
-    notify('小窗支持打开 PDF、TXT、Markdown、图片或空白笔记。');
+  if (!isPdf && !isRichDoc && !isText && !isImage) {
+    notify('小窗支持打开 PDF、EPUB、MOBI、DOCX、TXT、Markdown、HTML、RTF、图片或空白笔记。');
     return;
   }
   miniBody.replaceChildren(element('p', 'empty-notes', '正在打开…'));
@@ -2534,9 +2592,15 @@ async function openFileInMiniWindow(file, { saveToShelf = true, id: knownId = nu
       if (saveToShelf) {
         void library.remember(file, docId, '图片', cover);
       }
+    } else if (isRichDoc) {
+      const parsed = await parseRichDocument(ext, file, data);
+      next = { id: docId, kind: 'text', title: file.name, label: parsed.label, count: parsed.pages.length, pages: parsed.pages };
+      if (saveToShelf) {
+        void library.remember(file, docId, parsed.label, parsed.cover ?? null);
+      }
     } else {
       const markdown = ext !== 'txt' && ['md', 'markdown'].includes(ext);
-      const pages = parseText(new TextDecoder().decode(data), markdown);
+      const pages = parseText(decodeSmartText(data), markdown);
       const label = markdown ? 'MD' : 'TXT';
       next = { id: docId, kind: 'text', title: file.name, label, count: pages.length, pages };
       if (saveToShelf) {
@@ -3147,16 +3211,37 @@ function startRestWorkCycle() {
   restRemainingWork = 20 * 60;
   $('eyecare-countdown').textContent = formatClock(restRemainingWork);
   $('eyecare-countdown').hidden = false;
+  if (document.hidden) return;
   restWorkInterval = setInterval(() => {
-    if (document.hidden) return;
     restRemainingWork--;
     if (restRemainingWork <= 0) {
       startRestBreak();
-    } else {
+    } else if (!$('eyecare-popover').hidden) {
       $('eyecare-countdown').textContent = formatClock(restRemainingWork);
     }
   }, 1000);
 }
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    // Release timers completely when Android app is backgrounded to avoid CPU wakeups.
+    clearInterval(restWorkInterval);
+    clearInterval(restBreakInterval);
+    restWorkInterval = 0;
+    restBreakInterval = 0;
+    return;
+  }
+  if (eyecareState.timer202020 && !restWorkInterval && !restBreakInterval) {
+    if ($('rest-banner').hidden) {
+      $('eyecare-countdown').textContent = formatClock(restRemainingWork);
+      restWorkInterval = setInterval(() => {
+        restRemainingWork--;
+        if (restRemainingWork <= 0) startRestBreak();
+        else if (!$('eyecare-popover').hidden) $('eyecare-countdown').textContent = formatClock(restRemainingWork);
+      }, 1000);
+    }
+  }
+});
 
 function saveEyecare() {
   try { localStorage.setItem(eyecareKey, JSON.stringify(eyecareState)); } catch { /* ignore */ }
@@ -3164,9 +3249,11 @@ function saveEyecare() {
 
 function applyEyecare() {
   document.body.dataset.eyecare = eyecareState.preset;
+  document.body.classList.toggle('ec-dimmed', eyecareState.brightness < 100);
   const warmthAlpha = (eyecareState.warmth / 100) * 0.62;
   document.documentElement.style.setProperty('--ec-warmth', warmthAlpha.toFixed(3));
   document.documentElement.style.setProperty('--ec-brightness', (eyecareState.brightness / 100).toFixed(2));
+  $('eyecare-overlay').hidden = eyecareState.warmth <= 0;
   $('eyecare-warmth').value = eyecareState.warmth;
   $('eyecare-warmth-value').textContent = `${eyecareState.warmth}%`;
   $('eyecare-brightness').value = eyecareState.brightness;
